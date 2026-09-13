@@ -8,6 +8,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(SOURCES
     src/main.cpp
+    src/Gate.cpp
+    src/Net.cpp
+    src/Module.cpp
+    src/Event.cpp
+    src/EventQueue.cpp
+    src/Simulator.cpp
 )
 
 add_executable(logicsim ${SOURCES})
