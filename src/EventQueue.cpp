@@ -10,7 +10,7 @@ void EventQueue::schedule(uint64_t time, Event e, Region region)
  
     if (time - now_ < wheel_.size())
     {
-        wheel_[time & mask()].bucket[region].push_back(e);
+        wheel_[time & mask()].bucket[static_cast<std::size_t>(region)].push_back(e);
         ++wheel_pending_;
     }
     else
@@ -24,7 +24,7 @@ void EventQueue::migrateOverflow_()
     while (!overflow_.empty() && overflow_.top().time - now_ < wheel_.size())
     {
         const FutureEvent& f = overflow_.top();
-        wheel_[f.time & mask()].bucket[f.region].push_back(f.e);
+        wheel_[f.time & mask()].bucket[static_cast<std::size_t>(f.region)].push_back(f.e);
         ++wheel_pending_;
         overflow_.pop();
     }
@@ -32,7 +32,7 @@ void EventQueue::migrateOverflow_()
  
 bool EventQueue::drainRegion_(TimeSlot& slot, Region region)
 {
-    auto& bucket = slot.bucket[region];
+    auto& bucket = slot.bucket[static_cast<std::size_t>(region)];
  
     for (uint32_t pass = 0; !bucket.empty(); ++pass)
     {
