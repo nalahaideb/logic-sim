@@ -81,12 +81,12 @@ clean: CMakeFiles/logicsim.dir/clean
 CMakeFiles/logicsim.dir/all:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/student/work/logic-sim/build/Debug/CMakeFiles --progress-num=1,2,3,4,5,6,7 "Built target logicsim"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/student/work/logic-sim/build/Debug/CMakeFiles --progress-num=1,2,3,4,5,6,7,8 "Built target logicsim"
 .PHONY : CMakeFiles/logicsim.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/logicsim.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /home/student/work/logic-sim/build/Debug/CMakeFiles 7
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/student/work/logic-sim/build/Debug/CMakeFiles 8
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/logicsim.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /home/student/work/logic-sim/build/Debug/CMakeFiles 0
 .PHONY : CMakeFiles/logicsim.dir/rule
