@@ -28,8 +28,8 @@ class EventQueue;
 class Gate
 {
 protected:
-    std::vector<Net*> inputs_; ///< Nets driving this component (non-owning).
-    std::vector<Net*> outputs_; ///< Nets driven by this component (non-owning).
+    std::vector<Net*> inputs_; ///< Nets driving this component.
+    std::vector<Net*> outputs_; ///< Nets driven by this component.
     std::vector<std::size_t> driver_ids_; ///< Index of output's driver list.
     std::string name_; ///< Descriptive name, diagnostics only.
  
