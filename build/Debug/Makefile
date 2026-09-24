@@ -129,6 +129,30 @@ logicsim/fast:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/build
 .PHONY : logicsim/fast
 
+src/BuiltinGate.o: src/BuiltinGate.cpp.o
+.PHONY : src/BuiltinGate.o
+
+# target to build an object file
+src/BuiltinGate.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/BuiltinGate.cpp.o
+.PHONY : src/BuiltinGate.cpp.o
+
+src/BuiltinGate.i: src/BuiltinGate.cpp.i
+.PHONY : src/BuiltinGate.i
+
+# target to preprocess a source file
+src/BuiltinGate.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/BuiltinGate.cpp.i
+.PHONY : src/BuiltinGate.cpp.i
+
+src/BuiltinGate.s: src/BuiltinGate.cpp.s
+.PHONY : src/BuiltinGate.s
+
+# target to generate assembly for a file
+src/BuiltinGate.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/BuiltinGate.cpp.s
+.PHONY : src/BuiltinGate.cpp.s
+
 src/EventQueue.o: src/EventQueue.cpp.o
 .PHONY : src/EventQueue.o
 
@@ -282,6 +306,9 @@ help:
 	@echo "... edit_cache"
 	@echo "... rebuild_cache"
 	@echo "... logicsim"
+	@echo "... src/BuiltinGate.o"
+	@echo "... src/BuiltinGate.i"
+	@echo "... src/BuiltinGate.s"
 	@echo "... src/EventQueue.o"
 	@echo "... src/EventQueue.i"
 	@echo "... src/EventQueue.s"

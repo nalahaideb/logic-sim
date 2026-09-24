@@ -1,4 +1,6 @@
 file(REMOVE_RECURSE
+  "CMakeFiles/logicsim.dir/src/BuiltinGate.cpp.o"
+  "CMakeFiles/logicsim.dir/src/BuiltinGate.cpp.o.d"
   "CMakeFiles/logicsim.dir/src/EventQueue.cpp.o"
   "CMakeFiles/logicsim.dir/src/EventQueue.cpp.o.d"
   "CMakeFiles/logicsim.dir/src/Gate.cpp.o"

@@ -8,6 +8,7 @@ set(CMAKE_DEPENDS_LANGUAGES
 
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
+  "/home/student/work/logic-sim/src/BuiltinGate.cpp" "CMakeFiles/logicsim.dir/src/BuiltinGate.cpp.o" "gcc" "CMakeFiles/logicsim.dir/src/BuiltinGate.cpp.o.d"
   "/home/student/work/logic-sim/src/EventQueue.cpp" "CMakeFiles/logicsim.dir/src/EventQueue.cpp.o" "gcc" "CMakeFiles/logicsim.dir/src/EventQueue.cpp.o.d"
   "/home/student/work/logic-sim/src/Gate.cpp" "CMakeFiles/logicsim.dir/src/Gate.cpp.o" "gcc" "CMakeFiles/logicsim.dir/src/Gate.cpp.o.d"
   "/home/student/work/logic-sim/src/Module.cpp" "CMakeFiles/logicsim.dir/src/Module.cpp.o" "gcc" "CMakeFiles/logicsim.dir/src/Module.cpp.o.d"

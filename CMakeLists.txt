@@ -13,6 +13,7 @@ set(SOURCES
     src/Module.cpp
     src/EventQueue.cpp
     src/Simulator.cpp
+    src/BuiltinGate.cpp
 )
 
 add_executable(logicsim ${SOURCES})
