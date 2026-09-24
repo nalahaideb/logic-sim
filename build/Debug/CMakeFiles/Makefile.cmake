@@ -40,5 +40,7 @@ set(CMAKE_MAKEFILE_PRODUCTS
 
 # Dependency information for all targets:
 set(CMAKE_DEPEND_INFO_FILES
+  "CMakeFiles/logicsim_core.dir/DependInfo.cmake"
   "CMakeFiles/logicsim.dir/DependInfo.cmake"
+  "CMakeFiles/logicsim_tests.dir/DependInfo.cmake"
   )
