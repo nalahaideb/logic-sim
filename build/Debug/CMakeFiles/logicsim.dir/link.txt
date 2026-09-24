@@ -1,1 +1,1 @@
-/usr/lib64/ccache/c++ -g CMakeFiles/logicsim.dir/src/main.cpp.o CMakeFiles/logicsim.dir/src/Gate.cpp.o CMakeFiles/logicsim.dir/src/Net.cpp.o CMakeFiles/logicsim.dir/src/Module.cpp.o CMakeFiles/logicsim.dir/src/EventQueue.cpp.o CMakeFiles/logicsim.dir/src/Simulator.cpp.o -o logicsim
+/usr/lib64/ccache/c++ -g CMakeFiles/logicsim.dir/src/main.cpp.o -o logicsim  liblogicsim_core.a

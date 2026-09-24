@@ -189,6 +189,12 @@ CMAKE_TAPI:FILEPATH=CMAKE_TAPI-NOTFOUND
 // Studio IDE projects all commands are done without /nologo.
 CMAKE_VERBOSE_MAKEFILE:BOOL=FALSE
 
+//Build the unit tests
+LOGICSIM_BUILD_TESTS:BOOL=ON
+
+//Build Debug with AddressSanitizer + UBSan
+LOGICSIM_SANITIZE:BOOL=ON
+
 //Value Computed by CMake
 logicsim_BINARY_DIR:STATIC=/home/student/work/logic-sim/build/Debug
 
@@ -334,6 +340,8 @@ CMAKE_TAPI-ADVANCED:INTERNAL=1
 CMAKE_UNAME:INTERNAL=/usr/bin/uname
 //ADVANCED property for variable: CMAKE_VERBOSE_MAKEFILE
 CMAKE_VERBOSE_MAKEFILE-ADVANCED:INTERNAL=1
+//Test LOGICSIM_SANITIZERS_LINK
+LOGICSIM_SANITIZERS_LINK:INTERNAL=
 //linker supports push/pop state
 _CMAKE_LINKER_PUSHPOP_STATE_SUPPORTED:INTERNAL=TRUE
 

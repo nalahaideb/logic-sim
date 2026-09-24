@@ -83,97 +83,18 @@ CMakeFiles/logicsim.dir/src/main.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/logicsim.dir/src/main.cpp.s"
 	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/student/work/logic-sim/src/main.cpp -o CMakeFiles/logicsim.dir/src/main.cpp.s
 
-CMakeFiles/logicsim.dir/src/Gate.cpp.o: CMakeFiles/logicsim.dir/flags.make
-CMakeFiles/logicsim.dir/src/Gate.cpp.o: /home/student/work/logic-sim/src/Gate.cpp
-CMakeFiles/logicsim.dir/src/Gate.cpp.o: CMakeFiles/logicsim.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/student/work/logic-sim/build/Debug/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Building CXX object CMakeFiles/logicsim.dir/src/Gate.cpp.o"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/logicsim.dir/src/Gate.cpp.o -MF CMakeFiles/logicsim.dir/src/Gate.cpp.o.d -o CMakeFiles/logicsim.dir/src/Gate.cpp.o -c /home/student/work/logic-sim/src/Gate.cpp
-
-CMakeFiles/logicsim.dir/src/Gate.cpp.i: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/logicsim.dir/src/Gate.cpp.i"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/student/work/logic-sim/src/Gate.cpp > CMakeFiles/logicsim.dir/src/Gate.cpp.i
-
-CMakeFiles/logicsim.dir/src/Gate.cpp.s: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/logicsim.dir/src/Gate.cpp.s"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/student/work/logic-sim/src/Gate.cpp -o CMakeFiles/logicsim.dir/src/Gate.cpp.s
-
-CMakeFiles/logicsim.dir/src/Net.cpp.o: CMakeFiles/logicsim.dir/flags.make
-CMakeFiles/logicsim.dir/src/Net.cpp.o: /home/student/work/logic-sim/src/Net.cpp
-CMakeFiles/logicsim.dir/src/Net.cpp.o: CMakeFiles/logicsim.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/student/work/logic-sim/build/Debug/CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Building CXX object CMakeFiles/logicsim.dir/src/Net.cpp.o"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/logicsim.dir/src/Net.cpp.o -MF CMakeFiles/logicsim.dir/src/Net.cpp.o.d -o CMakeFiles/logicsim.dir/src/Net.cpp.o -c /home/student/work/logic-sim/src/Net.cpp
-
-CMakeFiles/logicsim.dir/src/Net.cpp.i: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/logicsim.dir/src/Net.cpp.i"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/student/work/logic-sim/src/Net.cpp > CMakeFiles/logicsim.dir/src/Net.cpp.i
-
-CMakeFiles/logicsim.dir/src/Net.cpp.s: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/logicsim.dir/src/Net.cpp.s"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/student/work/logic-sim/src/Net.cpp -o CMakeFiles/logicsim.dir/src/Net.cpp.s
-
-CMakeFiles/logicsim.dir/src/Module.cpp.o: CMakeFiles/logicsim.dir/flags.make
-CMakeFiles/logicsim.dir/src/Module.cpp.o: /home/student/work/logic-sim/src/Module.cpp
-CMakeFiles/logicsim.dir/src/Module.cpp.o: CMakeFiles/logicsim.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/student/work/logic-sim/build/Debug/CMakeFiles --progress-num=$(CMAKE_PROGRESS_4) "Building CXX object CMakeFiles/logicsim.dir/src/Module.cpp.o"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/logicsim.dir/src/Module.cpp.o -MF CMakeFiles/logicsim.dir/src/Module.cpp.o.d -o CMakeFiles/logicsim.dir/src/Module.cpp.o -c /home/student/work/logic-sim/src/Module.cpp
-
-CMakeFiles/logicsim.dir/src/Module.cpp.i: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/logicsim.dir/src/Module.cpp.i"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/student/work/logic-sim/src/Module.cpp > CMakeFiles/logicsim.dir/src/Module.cpp.i
-
-CMakeFiles/logicsim.dir/src/Module.cpp.s: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/logicsim.dir/src/Module.cpp.s"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/student/work/logic-sim/src/Module.cpp -o CMakeFiles/logicsim.dir/src/Module.cpp.s
-
-CMakeFiles/logicsim.dir/src/EventQueue.cpp.o: CMakeFiles/logicsim.dir/flags.make
-CMakeFiles/logicsim.dir/src/EventQueue.cpp.o: /home/student/work/logic-sim/src/EventQueue.cpp
-CMakeFiles/logicsim.dir/src/EventQueue.cpp.o: CMakeFiles/logicsim.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/student/work/logic-sim/build/Debug/CMakeFiles --progress-num=$(CMAKE_PROGRESS_5) "Building CXX object CMakeFiles/logicsim.dir/src/EventQueue.cpp.o"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/logicsim.dir/src/EventQueue.cpp.o -MF CMakeFiles/logicsim.dir/src/EventQueue.cpp.o.d -o CMakeFiles/logicsim.dir/src/EventQueue.cpp.o -c /home/student/work/logic-sim/src/EventQueue.cpp
-
-CMakeFiles/logicsim.dir/src/EventQueue.cpp.i: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/logicsim.dir/src/EventQueue.cpp.i"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/student/work/logic-sim/src/EventQueue.cpp > CMakeFiles/logicsim.dir/src/EventQueue.cpp.i
-
-CMakeFiles/logicsim.dir/src/EventQueue.cpp.s: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/logicsim.dir/src/EventQueue.cpp.s"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/student/work/logic-sim/src/EventQueue.cpp -o CMakeFiles/logicsim.dir/src/EventQueue.cpp.s
-
-CMakeFiles/logicsim.dir/src/Simulator.cpp.o: CMakeFiles/logicsim.dir/flags.make
-CMakeFiles/logicsim.dir/src/Simulator.cpp.o: /home/student/work/logic-sim/src/Simulator.cpp
-CMakeFiles/logicsim.dir/src/Simulator.cpp.o: CMakeFiles/logicsim.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/student/work/logic-sim/build/Debug/CMakeFiles --progress-num=$(CMAKE_PROGRESS_6) "Building CXX object CMakeFiles/logicsim.dir/src/Simulator.cpp.o"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/logicsim.dir/src/Simulator.cpp.o -MF CMakeFiles/logicsim.dir/src/Simulator.cpp.o.d -o CMakeFiles/logicsim.dir/src/Simulator.cpp.o -c /home/student/work/logic-sim/src/Simulator.cpp
-
-CMakeFiles/logicsim.dir/src/Simulator.cpp.i: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/logicsim.dir/src/Simulator.cpp.i"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/student/work/logic-sim/src/Simulator.cpp > CMakeFiles/logicsim.dir/src/Simulator.cpp.i
-
-CMakeFiles/logicsim.dir/src/Simulator.cpp.s: cmake_force
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/logicsim.dir/src/Simulator.cpp.s"
-	/usr/lib64/ccache/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/student/work/logic-sim/src/Simulator.cpp -o CMakeFiles/logicsim.dir/src/Simulator.cpp.s
-
 # Object files for target logicsim
 logicsim_OBJECTS = \
-"CMakeFiles/logicsim.dir/src/main.cpp.o" \
-"CMakeFiles/logicsim.dir/src/Gate.cpp.o" \
-"CMakeFiles/logicsim.dir/src/Net.cpp.o" \
-"CMakeFiles/logicsim.dir/src/Module.cpp.o" \
-"CMakeFiles/logicsim.dir/src/EventQueue.cpp.o" \
-"CMakeFiles/logicsim.dir/src/Simulator.cpp.o"
+"CMakeFiles/logicsim.dir/src/main.cpp.o"
 
 # External object files for target logicsim
 logicsim_EXTERNAL_OBJECTS =
 
 logicsim: CMakeFiles/logicsim.dir/src/main.cpp.o
-logicsim: CMakeFiles/logicsim.dir/src/Gate.cpp.o
-logicsim: CMakeFiles/logicsim.dir/src/Net.cpp.o
-logicsim: CMakeFiles/logicsim.dir/src/Module.cpp.o
-logicsim: CMakeFiles/logicsim.dir/src/EventQueue.cpp.o
-logicsim: CMakeFiles/logicsim.dir/src/Simulator.cpp.o
 logicsim: CMakeFiles/logicsim.dir/build.make
+logicsim: liblogicsim_core.a
 logicsim: CMakeFiles/logicsim.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/student/work/logic-sim/build/Debug/CMakeFiles --progress-num=$(CMAKE_PROGRESS_7) "Linking CXX executable logicsim"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/student/work/logic-sim/build/Debug/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Linking CXX executable logicsim"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/logicsim.dir/link.txt --verbose=$(VERBOSE)
 
 # Rule to build all files generated by this target.

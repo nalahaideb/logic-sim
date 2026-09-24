@@ -65,6 +65,16 @@ CMAKE_BINARY_DIR = /home/student/work/logic-sim/build/Debug
 #=============================================================================
 # Targets provided globally by CMake.
 
+# Special rule for the target test
+test:
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --cyan "Running tests..."
+	/usr/bin/ctest --force-new-ctest-process $(ARGS)
+.PHONY : test
+
+# Special rule for the target test
+test/fast: test
+.PHONY : test/fast
+
 # Special rule for the target edit_cache
 edit_cache:
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --cyan "Running CMake cache editor..."
@@ -117,6 +127,19 @@ depend:
 .PHONY : depend
 
 #=============================================================================
+# Target rules for targets named logicsim_core
+
+# Build rule for target.
+logicsim_core: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 logicsim_core
+.PHONY : logicsim_core
+
+# fast build rule for target.
+logicsim_core/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/build
+.PHONY : logicsim_core/fast
+
+#=============================================================================
 # Target rules for targets named logicsim
 
 # Build rule for target.
@@ -129,12 +152,73 @@ logicsim/fast:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/build
 .PHONY : logicsim/fast
 
+#=============================================================================
+# Target rules for targets named logicsim_tests
+
+# Build rule for target.
+logicsim_tests: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 logicsim_tests
+.PHONY : logicsim_tests
+
+# fast build rule for target.
+logicsim_tests/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/build
+.PHONY : logicsim_tests/fast
+
+src/BuiltinGate.o: src/BuiltinGate.cpp.o
+.PHONY : src/BuiltinGate.o
+
+# target to build an object file
+src/BuiltinGate.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/BuiltinGate.cpp.o
+.PHONY : src/BuiltinGate.cpp.o
+
+src/BuiltinGate.i: src/BuiltinGate.cpp.i
+.PHONY : src/BuiltinGate.i
+
+# target to preprocess a source file
+src/BuiltinGate.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/BuiltinGate.cpp.i
+.PHONY : src/BuiltinGate.cpp.i
+
+src/BuiltinGate.s: src/BuiltinGate.cpp.s
+.PHONY : src/BuiltinGate.s
+
+# target to generate assembly for a file
+src/BuiltinGate.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/BuiltinGate.cpp.s
+.PHONY : src/BuiltinGate.cpp.s
+
+src/Clock.o: src/Clock.cpp.o
+.PHONY : src/Clock.o
+
+# target to build an object file
+src/Clock.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Clock.cpp.o
+.PHONY : src/Clock.cpp.o
+
+src/Clock.i: src/Clock.cpp.i
+.PHONY : src/Clock.i
+
+# target to preprocess a source file
+src/Clock.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Clock.cpp.i
+.PHONY : src/Clock.cpp.i
+
+src/Clock.s: src/Clock.cpp.s
+.PHONY : src/Clock.s
+
+# target to generate assembly for a file
+src/Clock.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Clock.cpp.s
+.PHONY : src/Clock.cpp.s
+
 src/EventQueue.o: src/EventQueue.cpp.o
 .PHONY : src/EventQueue.o
 
 # target to build an object file
 src/EventQueue.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/EventQueue.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/EventQueue.cpp.o
 .PHONY : src/EventQueue.cpp.o
 
 src/EventQueue.i: src/EventQueue.cpp.i
@@ -142,7 +226,7 @@ src/EventQueue.i: src/EventQueue.cpp.i
 
 # target to preprocess a source file
 src/EventQueue.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/EventQueue.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/EventQueue.cpp.i
 .PHONY : src/EventQueue.cpp.i
 
 src/EventQueue.s: src/EventQueue.cpp.s
@@ -150,15 +234,39 @@ src/EventQueue.s: src/EventQueue.cpp.s
 
 # target to generate assembly for a file
 src/EventQueue.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/EventQueue.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/EventQueue.cpp.s
 .PHONY : src/EventQueue.cpp.s
+
+src/FlipFlop.o: src/FlipFlop.cpp.o
+.PHONY : src/FlipFlop.o
+
+# target to build an object file
+src/FlipFlop.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/FlipFlop.cpp.o
+.PHONY : src/FlipFlop.cpp.o
+
+src/FlipFlop.i: src/FlipFlop.cpp.i
+.PHONY : src/FlipFlop.i
+
+# target to preprocess a source file
+src/FlipFlop.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/FlipFlop.cpp.i
+.PHONY : src/FlipFlop.cpp.i
+
+src/FlipFlop.s: src/FlipFlop.cpp.s
+.PHONY : src/FlipFlop.s
+
+# target to generate assembly for a file
+src/FlipFlop.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/FlipFlop.cpp.s
+.PHONY : src/FlipFlop.cpp.s
 
 src/Gate.o: src/Gate.cpp.o
 .PHONY : src/Gate.o
 
 # target to build an object file
 src/Gate.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/Gate.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Gate.cpp.o
 .PHONY : src/Gate.cpp.o
 
 src/Gate.i: src/Gate.cpp.i
@@ -166,7 +274,7 @@ src/Gate.i: src/Gate.cpp.i
 
 # target to preprocess a source file
 src/Gate.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/Gate.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Gate.cpp.i
 .PHONY : src/Gate.cpp.i
 
 src/Gate.s: src/Gate.cpp.s
@@ -174,15 +282,39 @@ src/Gate.s: src/Gate.cpp.s
 
 # target to generate assembly for a file
 src/Gate.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/Gate.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Gate.cpp.s
 .PHONY : src/Gate.cpp.s
+
+src/Latch.o: src/Latch.cpp.o
+.PHONY : src/Latch.o
+
+# target to build an object file
+src/Latch.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Latch.cpp.o
+.PHONY : src/Latch.cpp.o
+
+src/Latch.i: src/Latch.cpp.i
+.PHONY : src/Latch.i
+
+# target to preprocess a source file
+src/Latch.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Latch.cpp.i
+.PHONY : src/Latch.cpp.i
+
+src/Latch.s: src/Latch.cpp.s
+.PHONY : src/Latch.s
+
+# target to generate assembly for a file
+src/Latch.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Latch.cpp.s
+.PHONY : src/Latch.cpp.s
 
 src/Module.o: src/Module.cpp.o
 .PHONY : src/Module.o
 
 # target to build an object file
 src/Module.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/Module.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Module.cpp.o
 .PHONY : src/Module.cpp.o
 
 src/Module.i: src/Module.cpp.i
@@ -190,7 +322,7 @@ src/Module.i: src/Module.cpp.i
 
 # target to preprocess a source file
 src/Module.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/Module.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Module.cpp.i
 .PHONY : src/Module.cpp.i
 
 src/Module.s: src/Module.cpp.s
@@ -198,7 +330,7 @@ src/Module.s: src/Module.cpp.s
 
 # target to generate assembly for a file
 src/Module.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/Module.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Module.cpp.s
 .PHONY : src/Module.cpp.s
 
 src/Net.o: src/Net.cpp.o
@@ -206,7 +338,7 @@ src/Net.o: src/Net.cpp.o
 
 # target to build an object file
 src/Net.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/Net.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Net.cpp.o
 .PHONY : src/Net.cpp.o
 
 src/Net.i: src/Net.cpp.i
@@ -214,7 +346,7 @@ src/Net.i: src/Net.cpp.i
 
 # target to preprocess a source file
 src/Net.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/Net.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Net.cpp.i
 .PHONY : src/Net.cpp.i
 
 src/Net.s: src/Net.cpp.s
@@ -222,7 +354,7 @@ src/Net.s: src/Net.cpp.s
 
 # target to generate assembly for a file
 src/Net.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/Net.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Net.cpp.s
 .PHONY : src/Net.cpp.s
 
 src/Simulator.o: src/Simulator.cpp.o
@@ -230,7 +362,7 @@ src/Simulator.o: src/Simulator.cpp.o
 
 # target to build an object file
 src/Simulator.cpp.o:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/Simulator.cpp.o
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Simulator.cpp.o
 .PHONY : src/Simulator.cpp.o
 
 src/Simulator.i: src/Simulator.cpp.i
@@ -238,7 +370,7 @@ src/Simulator.i: src/Simulator.cpp.i
 
 # target to preprocess a source file
 src/Simulator.cpp.i:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/Simulator.cpp.i
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Simulator.cpp.i
 .PHONY : src/Simulator.cpp.i
 
 src/Simulator.s: src/Simulator.cpp.s
@@ -246,8 +378,32 @@ src/Simulator.s: src/Simulator.cpp.s
 
 # target to generate assembly for a file
 src/Simulator.cpp.s:
-	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/Simulator.cpp.s
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Simulator.cpp.s
 .PHONY : src/Simulator.cpp.s
+
+src/VcdWriter.o: src/VcdWriter.cpp.o
+.PHONY : src/VcdWriter.o
+
+# target to build an object file
+src/VcdWriter.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/VcdWriter.cpp.o
+.PHONY : src/VcdWriter.cpp.o
+
+src/VcdWriter.i: src/VcdWriter.cpp.i
+.PHONY : src/VcdWriter.i
+
+# target to preprocess a source file
+src/VcdWriter.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/VcdWriter.cpp.i
+.PHONY : src/VcdWriter.cpp.i
+
+src/VcdWriter.s: src/VcdWriter.cpp.s
+.PHONY : src/VcdWriter.s
+
+# target to generate assembly for a file
+src/VcdWriter.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/VcdWriter.cpp.s
+.PHONY : src/VcdWriter.cpp.s
 
 src/main.o: src/main.cpp.o
 .PHONY : src/main.o
@@ -273,6 +429,222 @@ src/main.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/main.cpp.s
 .PHONY : src/main.cpp.s
 
+tests/test_builtin_gate.o: tests/test_builtin_gate.cpp.o
+.PHONY : tests/test_builtin_gate.o
+
+# target to build an object file
+tests/test_builtin_gate.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_builtin_gate.cpp.o
+.PHONY : tests/test_builtin_gate.cpp.o
+
+tests/test_builtin_gate.i: tests/test_builtin_gate.cpp.i
+.PHONY : tests/test_builtin_gate.i
+
+# target to preprocess a source file
+tests/test_builtin_gate.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_builtin_gate.cpp.i
+.PHONY : tests/test_builtin_gate.cpp.i
+
+tests/test_builtin_gate.s: tests/test_builtin_gate.cpp.s
+.PHONY : tests/test_builtin_gate.s
+
+# target to generate assembly for a file
+tests/test_builtin_gate.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_builtin_gate.cpp.s
+.PHONY : tests/test_builtin_gate.cpp.s
+
+tests/test_event_queue.o: tests/test_event_queue.cpp.o
+.PHONY : tests/test_event_queue.o
+
+# target to build an object file
+tests/test_event_queue.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_event_queue.cpp.o
+.PHONY : tests/test_event_queue.cpp.o
+
+tests/test_event_queue.i: tests/test_event_queue.cpp.i
+.PHONY : tests/test_event_queue.i
+
+# target to preprocess a source file
+tests/test_event_queue.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_event_queue.cpp.i
+.PHONY : tests/test_event_queue.cpp.i
+
+tests/test_event_queue.s: tests/test_event_queue.cpp.s
+.PHONY : tests/test_event_queue.s
+
+# target to generate assembly for a file
+tests/test_event_queue.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_event_queue.cpp.s
+.PHONY : tests/test_event_queue.cpp.s
+
+tests/test_main.o: tests/test_main.cpp.o
+.PHONY : tests/test_main.o
+
+# target to build an object file
+tests/test_main.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_main.cpp.o
+.PHONY : tests/test_main.cpp.o
+
+tests/test_main.i: tests/test_main.cpp.i
+.PHONY : tests/test_main.i
+
+# target to preprocess a source file
+tests/test_main.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_main.cpp.i
+.PHONY : tests/test_main.cpp.i
+
+tests/test_main.s: tests/test_main.cpp.s
+.PHONY : tests/test_main.s
+
+# target to generate assembly for a file
+tests/test_main.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_main.cpp.s
+.PHONY : tests/test_main.cpp.s
+
+tests/test_module.o: tests/test_module.cpp.o
+.PHONY : tests/test_module.o
+
+# target to build an object file
+tests/test_module.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_module.cpp.o
+.PHONY : tests/test_module.cpp.o
+
+tests/test_module.i: tests/test_module.cpp.i
+.PHONY : tests/test_module.i
+
+# target to preprocess a source file
+tests/test_module.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_module.cpp.i
+.PHONY : tests/test_module.cpp.i
+
+tests/test_module.s: tests/test_module.cpp.s
+.PHONY : tests/test_module.s
+
+# target to generate assembly for a file
+tests/test_module.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_module.cpp.s
+.PHONY : tests/test_module.cpp.s
+
+tests/test_net.o: tests/test_net.cpp.o
+.PHONY : tests/test_net.o
+
+# target to build an object file
+tests/test_net.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_net.cpp.o
+.PHONY : tests/test_net.cpp.o
+
+tests/test_net.i: tests/test_net.cpp.i
+.PHONY : tests/test_net.i
+
+# target to preprocess a source file
+tests/test_net.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_net.cpp.i
+.PHONY : tests/test_net.cpp.i
+
+tests/test_net.s: tests/test_net.cpp.s
+.PHONY : tests/test_net.s
+
+# target to generate assembly for a file
+tests/test_net.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_net.cpp.s
+.PHONY : tests/test_net.cpp.s
+
+tests/test_sequential.o: tests/test_sequential.cpp.o
+.PHONY : tests/test_sequential.o
+
+# target to build an object file
+tests/test_sequential.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_sequential.cpp.o
+.PHONY : tests/test_sequential.cpp.o
+
+tests/test_sequential.i: tests/test_sequential.cpp.i
+.PHONY : tests/test_sequential.i
+
+# target to preprocess a source file
+tests/test_sequential.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_sequential.cpp.i
+.PHONY : tests/test_sequential.cpp.i
+
+tests/test_sequential.s: tests/test_sequential.cpp.s
+.PHONY : tests/test_sequential.s
+
+# target to generate assembly for a file
+tests/test_sequential.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_sequential.cpp.s
+.PHONY : tests/test_sequential.cpp.s
+
+tests/test_simulator.o: tests/test_simulator.cpp.o
+.PHONY : tests/test_simulator.o
+
+# target to build an object file
+tests/test_simulator.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_simulator.cpp.o
+.PHONY : tests/test_simulator.cpp.o
+
+tests/test_simulator.i: tests/test_simulator.cpp.i
+.PHONY : tests/test_simulator.i
+
+# target to preprocess a source file
+tests/test_simulator.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_simulator.cpp.i
+.PHONY : tests/test_simulator.cpp.i
+
+tests/test_simulator.s: tests/test_simulator.cpp.s
+.PHONY : tests/test_simulator.s
+
+# target to generate assembly for a file
+tests/test_simulator.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_simulator.cpp.s
+.PHONY : tests/test_simulator.cpp.s
+
+tests/test_types.o: tests/test_types.cpp.o
+.PHONY : tests/test_types.o
+
+# target to build an object file
+tests/test_types.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_types.cpp.o
+.PHONY : tests/test_types.cpp.o
+
+tests/test_types.i: tests/test_types.cpp.i
+.PHONY : tests/test_types.i
+
+# target to preprocess a source file
+tests/test_types.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_types.cpp.i
+.PHONY : tests/test_types.cpp.i
+
+tests/test_types.s: tests/test_types.cpp.s
+.PHONY : tests/test_types.s
+
+# target to generate assembly for a file
+tests/test_types.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_types.cpp.s
+.PHONY : tests/test_types.cpp.s
+
+tests/test_vcd.o: tests/test_vcd.cpp.o
+.PHONY : tests/test_vcd.o
+
+# target to build an object file
+tests/test_vcd.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_vcd.cpp.o
+.PHONY : tests/test_vcd.cpp.o
+
+tests/test_vcd.i: tests/test_vcd.cpp.i
+.PHONY : tests/test_vcd.i
+
+# target to preprocess a source file
+tests/test_vcd.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_vcd.cpp.i
+.PHONY : tests/test_vcd.cpp.i
+
+tests/test_vcd.s: tests/test_vcd.cpp.s
+.PHONY : tests/test_vcd.s
+
+# target to generate assembly for a file
+tests/test_vcd.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_vcd.cpp.s
+.PHONY : tests/test_vcd.cpp.s
+
 # Help Target
 help:
 	@echo "The following are some of the valid targets for this Makefile:"
@@ -281,13 +653,28 @@ help:
 	@echo "... depend"
 	@echo "... edit_cache"
 	@echo "... rebuild_cache"
+	@echo "... test"
 	@echo "... logicsim"
+	@echo "... logicsim_core"
+	@echo "... logicsim_tests"
+	@echo "... src/BuiltinGate.o"
+	@echo "... src/BuiltinGate.i"
+	@echo "... src/BuiltinGate.s"
+	@echo "... src/Clock.o"
+	@echo "... src/Clock.i"
+	@echo "... src/Clock.s"
 	@echo "... src/EventQueue.o"
 	@echo "... src/EventQueue.i"
 	@echo "... src/EventQueue.s"
+	@echo "... src/FlipFlop.o"
+	@echo "... src/FlipFlop.i"
+	@echo "... src/FlipFlop.s"
 	@echo "... src/Gate.o"
 	@echo "... src/Gate.i"
 	@echo "... src/Gate.s"
+	@echo "... src/Latch.o"
+	@echo "... src/Latch.i"
+	@echo "... src/Latch.s"
 	@echo "... src/Module.o"
 	@echo "... src/Module.i"
 	@echo "... src/Module.s"
@@ -297,9 +684,39 @@ help:
 	@echo "... src/Simulator.o"
 	@echo "... src/Simulator.i"
 	@echo "... src/Simulator.s"
+	@echo "... src/VcdWriter.o"
+	@echo "... src/VcdWriter.i"
+	@echo "... src/VcdWriter.s"
 	@echo "... src/main.o"
 	@echo "... src/main.i"
 	@echo "... src/main.s"
+	@echo "... tests/test_builtin_gate.o"
+	@echo "... tests/test_builtin_gate.i"
+	@echo "... tests/test_builtin_gate.s"
+	@echo "... tests/test_event_queue.o"
+	@echo "... tests/test_event_queue.i"
+	@echo "... tests/test_event_queue.s"
+	@echo "... tests/test_main.o"
+	@echo "... tests/test_main.i"
+	@echo "... tests/test_main.s"
+	@echo "... tests/test_module.o"
+	@echo "... tests/test_module.i"
+	@echo "... tests/test_module.s"
+	@echo "... tests/test_net.o"
+	@echo "... tests/test_net.i"
+	@echo "... tests/test_net.s"
+	@echo "... tests/test_sequential.o"
+	@echo "... tests/test_sequential.i"
+	@echo "... tests/test_sequential.s"
+	@echo "... tests/test_simulator.o"
+	@echo "... tests/test_simulator.i"
+	@echo "... tests/test_simulator.s"
+	@echo "... tests/test_types.o"
+	@echo "... tests/test_types.i"
+	@echo "... tests/test_types.s"
+	@echo "... tests/test_vcd.o"
+	@echo "... tests/test_vcd.i"
+	@echo "... tests/test_vcd.s"
 .PHONY : help
 
 

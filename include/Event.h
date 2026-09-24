@@ -1,5 +1,12 @@
 // File: Event.h
 
+/**
+ * @file Event.h
+ * @author Sebastian Paulus
+ * @date 2026/09/24
+ * @brief Struct for a logic event.
+ */
+
 #ifndef EVENT_H
 #define EVENT_H
 
