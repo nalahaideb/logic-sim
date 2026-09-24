@@ -1,3 +1,6 @@
+/home/student/work/logic-sim/build/Debug/CMakeFiles/logicsim_core.dir
 /home/student/work/logic-sim/build/Debug/CMakeFiles/logicsim.dir
+/home/student/work/logic-sim/build/Debug/CMakeFiles/logicsim_tests.dir
+/home/student/work/logic-sim/build/Debug/CMakeFiles/test.dir
 /home/student/work/logic-sim/build/Debug/CMakeFiles/edit_cache.dir
 /home/student/work/logic-sim/build/Debug/CMakeFiles/rebuild_cache.dir

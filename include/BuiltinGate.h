@@ -1,7 +1,7 @@
 /**
  * @file BuiltinGate.h
  * @author Sebastian Paulus
- * @date 2026/9/24
+ * @date 2026/09/24
  * @brief One class covering every basic primitive gate, selected by an enum.
  */
 
@@ -9,7 +9,9 @@
 #define BUILTIN_GATE_H
 
 #include <cstddef>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "Gate.h"
 #include "Types.h"
@@ -33,10 +35,13 @@ public:
     /**
      * @brief Constructs a gate of the given type and wires it into the netlist.
      *
-     * Pin conventions, checked by assertion:
-     *  - folds:     >=1 input, >=1 output (BUF/NOT drive every output alike)
+     * Pin conventions:
+     *  - folds:     >=1 input, exactly 1 output (BUF/NOT: exactly 1 input,
+     *               >=1 outputs, all driven alike)
      *  - enables:   inputs are {data, enable}, exactly 1 output
      *  - constants: no inputs, >=1 output
+     *
+     * @throws std::invalid_argument if the pin counts break these rules.
      */
     BuiltinGate(Type t,
                 std::vector<Net*> inputs,
@@ -48,11 +53,27 @@ public:
     /// Lowercase Verilog keyword for this type ("nand", "bufif1", ...).
     const char* gateName() const;
 
+    /// Lowercase Verilog keyword for @p t.
+    static const char* gateName(Type t);
+
+    /// Parses a Verilog keyword ("and", "bufif1", ...); nullopt if unknown.
+    static std::optional<Type> typeFromName(std::string_view name);
+
+    /**
+     * @brief Validates pin counts for @p t without building a gate.
+     * @throws std::invalid_argument describing the first rule broken.
+     */
+    static void checkPins(Type t,
+                          std::size_t num_inputs,
+                          std::size_t num_outputs);
+
     /// True if this type can stop driving, i.e. its decay delay is meaningful.
     bool canTristate() const;
 
-    unsigned intrinsicStages() const override;
-    void computeOutputs(std::vector<LogicValue>& out) const override;
+    uint32_t intrinsicStages() const override;
+    const char* typeName() const override { return gateName(); }
+    bool usesTimingModel() const override;
+    void computeOutputs(std::vector<LogicValue>& out) override;
 
 private:
     /// How the inputs are consumed.
@@ -61,7 +82,7 @@ private:
     struct Info
     {
         const char* name;
-        unsigned    stages;                          ///< CMOS stage count.
+        uint32_t    stages;                          ///< CMOS stage count.
         Shape       shape;
         LogicValue (*fold)(LogicValue, LogicValue);  ///< Fold shape only.
         bool        invert;                          ///< Fold and Enable.

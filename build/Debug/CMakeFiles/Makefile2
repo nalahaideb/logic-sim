@@ -63,7 +63,9 @@ CMAKE_BINARY_DIR = /home/student/work/logic-sim/build/Debug
 # Directory level rules for the build root directory
 
 # The main recursive "all" target.
+all: CMakeFiles/logicsim_core.dir/all
 all: CMakeFiles/logicsim.dir/all
+all: CMakeFiles/logicsim_tests.dir/all
 .PHONY : all
 
 # The main recursive "preinstall" target.
@@ -71,22 +73,50 @@ preinstall:
 .PHONY : preinstall
 
 # The main recursive "clean" target.
+clean: CMakeFiles/logicsim_core.dir/clean
 clean: CMakeFiles/logicsim.dir/clean
+clean: CMakeFiles/logicsim_tests.dir/clean
 .PHONY : clean
+
+#=============================================================================
+# Target rules for target CMakeFiles/logicsim_core.dir
+
+# All Build rule for target.
+CMakeFiles/logicsim_core.dir/all:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/depend
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/student/work/logic-sim/build/Debug/CMakeFiles --progress-num=3,4,5,6,7,8,9,10,11,12,13 "Built target logicsim_core"
+.PHONY : CMakeFiles/logicsim_core.dir/all
+
+# Build rule for subdir invocation for target.
+CMakeFiles/logicsim_core.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/student/work/logic-sim/build/Debug/CMakeFiles 11
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/logicsim_core.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/student/work/logic-sim/build/Debug/CMakeFiles 0
+.PHONY : CMakeFiles/logicsim_core.dir/rule
+
+# Convenience name for target.
+logicsim_core: CMakeFiles/logicsim_core.dir/rule
+.PHONY : logicsim_core
+
+# clean rule for target.
+CMakeFiles/logicsim_core.dir/clean:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/clean
+.PHONY : CMakeFiles/logicsim_core.dir/clean
 
 #=============================================================================
 # Target rules for target CMakeFiles/logicsim.dir
 
 # All Build rule for target.
-CMakeFiles/logicsim.dir/all:
+CMakeFiles/logicsim.dir/all: CMakeFiles/logicsim_core.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/student/work/logic-sim/build/Debug/CMakeFiles --progress-num=1,2,3,4,5,6,7,8 "Built target logicsim"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/student/work/logic-sim/build/Debug/CMakeFiles --progress-num=1,2 "Built target logicsim"
 .PHONY : CMakeFiles/logicsim.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/logicsim.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /home/student/work/logic-sim/build/Debug/CMakeFiles 8
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/student/work/logic-sim/build/Debug/CMakeFiles 13
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/logicsim.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /home/student/work/logic-sim/build/Debug/CMakeFiles 0
 .PHONY : CMakeFiles/logicsim.dir/rule
@@ -99,6 +129,32 @@ logicsim: CMakeFiles/logicsim.dir/rule
 CMakeFiles/logicsim.dir/clean:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/clean
 .PHONY : CMakeFiles/logicsim.dir/clean
+
+#=============================================================================
+# Target rules for target CMakeFiles/logicsim_tests.dir
+
+# All Build rule for target.
+CMakeFiles/logicsim_tests.dir/all: CMakeFiles/logicsim_core.dir/all
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/depend
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/student/work/logic-sim/build/Debug/CMakeFiles --progress-num=14,15,16,17,18,19,20,21,22,23 "Built target logicsim_tests"
+.PHONY : CMakeFiles/logicsim_tests.dir/all
+
+# Build rule for subdir invocation for target.
+CMakeFiles/logicsim_tests.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/student/work/logic-sim/build/Debug/CMakeFiles 21
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/logicsim_tests.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/student/work/logic-sim/build/Debug/CMakeFiles 0
+.PHONY : CMakeFiles/logicsim_tests.dir/rule
+
+# Convenience name for target.
+logicsim_tests: CMakeFiles/logicsim_tests.dir/rule
+.PHONY : logicsim_tests
+
+# clean rule for target.
+CMakeFiles/logicsim_tests.dir/clean:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/clean
+.PHONY : CMakeFiles/logicsim_tests.dir/clean
 
 #=============================================================================
 # Special targets to cleanup operation of make.
