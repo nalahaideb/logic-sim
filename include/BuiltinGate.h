@@ -1,7 +1,7 @@
 /**
  * @file BuiltinGate.h
  * @author Sebastian Paulus
- * @date 2026/9/24
+ * @date 2026/09/24
  * @brief One class covering every basic primitive gate, selected by an enum.
  */
 
