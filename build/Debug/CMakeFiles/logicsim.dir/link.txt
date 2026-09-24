@@ -1,1 +1,1 @@
-/usr/lib64/ccache/c++ -g -fsanitize=address,undefined CMakeFiles/logicsim.dir/src/main.cpp.o -o logicsim  liblogicsim_core.a
+/usr/lib64/ccache/c++ -g CMakeFiles/logicsim.dir/src/main.cpp.o -o logicsim  liblogicsim_core.a
