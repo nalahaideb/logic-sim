@@ -6,7 +6,7 @@ MainWindow::MainWindow(QWidget *parent)
     , ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
-
+    //stackedWidget->setCurrentIndex(0);
 
 }
 
@@ -28,6 +28,6 @@ void MainWindow::on_settings_button_clicked()
 
 void MainWindow::on_quit_button_clicked()
 {
-
+    this->close();
 }
 
