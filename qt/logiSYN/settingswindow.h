@@ -15,6 +15,9 @@ public:
     explicit SettingsWindow(QWidget *parent = nullptr);
     ~SettingsWindow();
 
+signals:
+    void go_back();
+
 private slots:
     void on_settings_window_ok_button_clicked();
 

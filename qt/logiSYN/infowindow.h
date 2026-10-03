@@ -15,6 +15,9 @@ public:
     explicit InfoWindow(QWidget *parent = nullptr);
     ~InfoWindow();
 
+signals:
+    void go_back();
+
 private slots:
     void on_info_ok_button_clicked();
 

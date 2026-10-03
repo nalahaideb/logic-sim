@@ -15,6 +15,6 @@ SettingsWindow::~SettingsWindow()
 
 void SettingsWindow::on_settings_window_ok_button_clicked()
 {
-
+    emit go_back();
 }
 

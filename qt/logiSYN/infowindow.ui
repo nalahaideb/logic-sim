@@ -26,6 +26,24 @@
     <string>ok</string>
    </property>
   </widget>
+  <widget class="QLabel" name="label">
+   <property name="geometry">
+    <rect>
+     <x>40</x>
+     <y>60</y>
+     <width>171</width>
+     <height>71</height>
+    </rect>
+   </property>
+   <property name="font">
+    <font>
+     <pointsize>42</pointsize>
+    </font>
+   </property>
+   <property name="text">
+    <string>info</string>
+   </property>
+  </widget>
  </widget>
  <resources/>
  <connections/>

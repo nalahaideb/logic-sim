@@ -1,5 +1,6 @@
 #include "infowindow.h"
 #include "ui_infowindow.h"
+#include <QDebug>
 
 InfoWindow::InfoWindow(QWidget *parent)
     : QDialog(parent)
@@ -15,6 +16,6 @@ InfoWindow::~InfoWindow()
 
 void InfoWindow::on_info_ok_button_clicked()
 {
-
+    emit go_back();
 }
 
