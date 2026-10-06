@@ -3,8 +3,9 @@
 
 #include <QDialog>
 
-namespace Ui {
-class InfoWindow;
+namespace Ui
+{
+    class InfoWindow;
 }
 
 class InfoWindow : public QDialog
@@ -22,7 +23,7 @@ private slots:
     void on_info_ok_button_clicked();
 
 private:
-    Ui::InfoWindow *ui;
+    Ui::InfoWindow * ui;
 };
 
 #endif // INFOWINDOW_H

@@ -3,8 +3,9 @@
 
 #include <QDialog>
 
-namespace Ui {
-class SettingsWindow;
+namespace Ui
+{
+    class SettingsWindow;
 }
 
 class SettingsWindow : public QDialog
@@ -22,7 +23,7 @@ private slots:
     void on_settings_window_ok_button_clicked();
 
 private:
-    Ui::SettingsWindow *ui;
+    Ui::SettingsWindow * ui;
 };
 
 #endif // SETTINGSWINDOW_H

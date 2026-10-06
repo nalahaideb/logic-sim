@@ -17,10 +17,10 @@
    <widget class="QStackedWidget" name="stackedWidget">
     <property name="geometry">
      <rect>
-      <x>9</x>
-      <y>19</y>
-      <width>791</width>
-      <height>551</height>
+      <x>-1</x>
+      <y>-1</y>
+      <width>801</width>
+      <height>571</height>
      </rect>
     </property>
     <widget class="QWidget" name="home">
@@ -48,10 +48,17 @@
         <x>637</x>
         <y>351</y>
         <width>131</width>
-        <height>131</height>
+        <height>171</height>
        </rect>
       </property>
       <layout class="QVBoxLayout" name="verticalLayout">
+       <item>
+        <widget class="QPushButton" name="sandbox_button">
+         <property name="text">
+          <string>sandbox</string>
+         </property>
+        </widget>
+       </item>
        <item>
         <widget class="QPushButton" name="settings_button">
          <property name="text">
