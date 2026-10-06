@@ -63,6 +63,15 @@ endif()
 # target_link_libraries(logiSYN PRIVATE Qt5::Core)
 target_link_libraries(logiSYN PRIVATE
     Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+
+qt_add_qml_module(logiSYN
+    URI logic_sim
+    QML_FILES
+        Sandbox.qml
+    #SOURCES
+    #RESOURCES
+)
+
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.
 # If you are developing for iOS or macOS you should consider setting an
 # explicit, fixed bundle identifier manually though.

@@ -6,27 +6,31 @@ ApplicationWindow {
     id: root
     width: 420
     height: 260
-    title: qsTr("QML Window")
+    title: qsTr("sandbox")
 
     signal submitted(string text)
 
-    ColumnLayout {
+    ColumnLayout
+    {
         anchors.fill: parent
         anchors.margins: 16
         spacing: 12
 
-        Label {
+        Label
+        {
             text: qsTr("Hello from QML!")
             font.pixelSize: 20
         }
 
-        TextField {
+        TextField
+        {
             id: input
             Layout.fillWidth: true
             placeholderText: qsTr("Type something...")
         }
 
-        Button {
+        Button
+        {
             text: qsTr("Send to C++")
             onClicked: root.submitted(input.text)
         }
