@@ -32,7 +32,6 @@ MainWindow::MainWindow(QWidget *parent)
                      [this] {ui->stackedWidget->setCurrentIndex(0);});
     QObject::connect(info_page, &InfoWindow::go_back, this,
                      [this] {ui->stackedWidget->setCurrentIndex(0);});
-
     QObject::connect(this, &MainWindow::on_sandbox_button_clicked,
                      sandbox_page, &SandboxWindow::show_window);
 }
