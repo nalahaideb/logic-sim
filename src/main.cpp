@@ -115,9 +115,58 @@ namespace
     }
 } // namespace
 
+void test_mid_input()
+{
+	Simulator sim;
+	Net& a = sim.addNet("a");
+	Net& b = sim.addNet("b");
+	Net& c = sim.addNet("c");
+	Net& d = sim.addNet("d");
+	Net& a1 = sim.addNet("a1");
+	Net& b1 = sim.addNet("b1");
+	Net& a2 = sim.addNet("a2");
+	Net& b2 = sim.addNet("b2");
+	Gate& and1 = sim.addGate(BuiltinGate::Type::AND, {&a, &b}, {&a1}, "and1");
+	Gate& and2 = sim.addGate(BuiltinGate::Type::AND, {&c, &d}, {&b1}, "and2");
+	Gate& and3 = sim.addGate(BuiltinGate::Type::AND, {&a1, &b1} , {&a2}, "and3");
+	Input& ia = sim.addInput(&a);
+	Input& ib = sim.addInput(&b);
+	Input& ic = sim.addInput(&c);
+	Input& id = sim.addInput(&d);
+
+
+	sim.setInput(ia, toLogic(1));
+	sim.setInput(ib, toLogic(1));
+	sim.setInput(ic, toLogic(1));
+	sim.setInput(id, toLogic(1));
+
+	sim.setTimingModel(std::make_unique<ZeroDelayModel>());
+
+	std::cout << " a | b | c | d | a1 | b1 | a2 | b2 \n";
+
+	while (true)
+	{
+		std::cout << " " << toChar(a.getValue()) << " |"
+				  << " " << toChar(b.getValue()) << " |"
+				  << " " << toChar(c.getValue()) << " |"
+				  << " " << toChar(d.getValue()) << " |"
+				  << "  " << toChar(a1.getValue()) << " |"
+				  << "  " << toChar(b1.getValue()) << " |"
+				  << "  " << toChar(a2.getValue()) << " |"
+				  << "  " << toChar(b2.getValue()) << '\n';
+		int option;
+		std::cin >> option;
+		if (option == 1) break;
+		else if (option == 2) sim.addGate(BuiltinGate::Type::NOT, {&a1}, {&b2}, "not");
+		sim.step();
+	}
+	
+}
+
 int main(int argc, char** argv)
 {
-    fullAdderTable();
-    counter(argc > 1 ? argv[1] : nullptr);
+	test_mid_input();
+    // fullAdderTable();
+    // counter(argc > 1 ? argv[1] : nullptr);
     return 0;
 }

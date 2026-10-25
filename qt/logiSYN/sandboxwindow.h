@@ -18,29 +18,30 @@ public:
 
 public slots:
     void show_window();
+
+    //slot to receive data from Sandbox.qml
     void submit_received(const QVariant & nets, const QVariant & gates, const QVariant & inputs);
 
-//signals:
-    //function to send info back to QML to light up gates / wires with values or send errors
+signals:
+    void event_queue_output_ready();
 
 private:
-    //function to pass elements from canvas into simulator
-    int pass_canvas_elements();
-
-    //function to run simulator
+    //run simulator
     int run_simulator();
 
-    //function to clear elements from simulator
+    //clear elements from simulator
     void reset_simulator();
 
-    //function to return inputs as simulator calculates outputs
+    //todo: need two modes of output, "step" and "instant eval"
+    //return inputs as simulator calculates outputs
     QVariant get_simulator_outputs();
+    QVariant get_sim_output_at_time(const uint64_t time);
 
-    //have to give sim access to m_engine / m_window to retrieve gates. or maybe just pass the gate info
-    //into sim when this window calls on it?
     SimWrapper sim;
     QQmlApplicationEngine m_engine;
-    QPointer<QQuickWindow> m_window;
+    QPointer< QQuickWindow > m_window;
+    BuiltinGate::Type get_type(const std::string s);
+    std::vector< GateWrapper > wrap_gates(const QVariant & gates);
 };
 
 #endif // SANDBOXWINDOW_H
