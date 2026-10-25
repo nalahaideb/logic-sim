@@ -18,6 +18,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Qt6 REQUIRED COMPONENTS Widgets Qml Quick QuickControls2)
 find_package(Qt6 6.7 REQUIRED COMPONENTS Widgets Quick QuickWidgets)
 find_package(Qt6 REQUIRED COMPONENTS Core)
+find_package(Qt6 REQUIRED COMPONENTS Core)
 qt_standard_project_setup(REQUIRES 6.5)
 
 set(QT_VERSION_MAJOR ${Qt6_VERSION_MAJOR})
@@ -70,6 +71,7 @@ target_link_libraries(logiSYN PRIVATE
     logicsim_core   #core simulator library target
 )
 target_link_libraries(logiSYN PRIVATE Qt6::Core)
+target_link_libraries(logiSYN PRIVATE Qt6::Core)
 
 target_include_directories(logiSYN PRIVATE ${LOGICSIM_ROOT}/include)
 
@@ -83,6 +85,7 @@ qt_add_qml_module(logiSYN
     QML_FILES
         Sandbox.qml
         SOURCES simwrapper.h simwrapper.cpp
+        SOURCES gatewrapper.h gatewrapper.cpp
 )
 
 
