@@ -23,6 +23,7 @@ add_library(logicsim_core STATIC
     src/Net.cpp
     src/Simulator.cpp
     src/VcdWriter.cpp
+    src/Adder.cpp
 )
 
 target_include_directories(logicsim_core PUBLIC
@@ -70,17 +71,26 @@ target_link_libraries(logicsim PRIVATE logicsim_core)
 
 if(LOGICSIM_BUILD_TESTS)
     enable_testing()
-    add_executable(logicsim_tests
-        tests/test_main.cpp
-        tests/test_types.cpp
-        tests/test_event_queue.cpp
-        tests/test_net.cpp
-        tests/test_builtin_gate.cpp
-        tests/test_sequential.cpp
-        tests/test_simulator.cpp
-        tests/test_module.cpp
-        tests/test_vcd.cpp
+    set(LOGICSIM_TEST_FILES
+      types
+      event_queue
+      net
+      builtin_gate
+      sequential
+      simulator
+      module
+      vcd
+      adder
     )
+    set(test_sources tests/test_main.cpp)
+    foreach(name IN LISTS LOGICSIM_TEST_FILES)
+      list(APPEND test_sources tests/test_${name}.cpp)
+    endforeach()
+    
+    add_executable(logicsim_tests ${test_sources})
     target_link_libraries(logicsim_tests PRIVATE logicsim_core)
-    add_test(NAME logicsim_tests COMMAND logicsim_tests)
+
+    foreach(name IN LISTS LOGICSIM_TEST_FILES)
+      add_test(NAME ${name} COMMAND logicsim_tests --file test_${name})
+    endforeach()
 endif()

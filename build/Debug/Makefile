@@ -165,6 +165,30 @@ logicsim_tests/fast:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/build
 .PHONY : logicsim_tests/fast
 
+src/Adder.o: src/Adder.cpp.o
+.PHONY : src/Adder.o
+
+# target to build an object file
+src/Adder.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Adder.cpp.o
+.PHONY : src/Adder.cpp.o
+
+src/Adder.i: src/Adder.cpp.i
+.PHONY : src/Adder.i
+
+# target to preprocess a source file
+src/Adder.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Adder.cpp.i
+.PHONY : src/Adder.cpp.i
+
+src/Adder.s: src/Adder.cpp.s
+.PHONY : src/Adder.s
+
+# target to generate assembly for a file
+src/Adder.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Adder.cpp.s
+.PHONY : src/Adder.cpp.s
+
 src/BuiltinGate.o: src/BuiltinGate.cpp.o
 .PHONY : src/BuiltinGate.o
 
@@ -429,6 +453,30 @@ src/main.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim.dir/build.make CMakeFiles/logicsim.dir/src/main.cpp.s
 .PHONY : src/main.cpp.s
 
+tests/test_adder.o: tests/test_adder.cpp.o
+.PHONY : tests/test_adder.o
+
+# target to build an object file
+tests/test_adder.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_adder.cpp.o
+.PHONY : tests/test_adder.cpp.o
+
+tests/test_adder.i: tests/test_adder.cpp.i
+.PHONY : tests/test_adder.i
+
+# target to preprocess a source file
+tests/test_adder.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_adder.cpp.i
+.PHONY : tests/test_adder.cpp.i
+
+tests/test_adder.s: tests/test_adder.cpp.s
+.PHONY : tests/test_adder.s
+
+# target to generate assembly for a file
+tests/test_adder.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_adder.cpp.s
+.PHONY : tests/test_adder.cpp.s
+
 tests/test_builtin_gate.o: tests/test_builtin_gate.cpp.o
 .PHONY : tests/test_builtin_gate.o
 
@@ -657,6 +705,9 @@ help:
 	@echo "... logicsim"
 	@echo "... logicsim_core"
 	@echo "... logicsim_tests"
+	@echo "... src/Adder.o"
+	@echo "... src/Adder.i"
+	@echo "... src/Adder.s"
 	@echo "... src/BuiltinGate.o"
 	@echo "... src/BuiltinGate.i"
 	@echo "... src/BuiltinGate.s"
@@ -690,6 +741,9 @@ help:
 	@echo "... src/main.o"
 	@echo "... src/main.i"
 	@echo "... src/main.s"
+	@echo "... tests/test_adder.o"
+	@echo "... tests/test_adder.i"
+	@echo "... tests/test_adder.s"
 	@echo "... tests/test_builtin_gate.o"
 	@echo "... tests/test_builtin_gate.i"
 	@echo "... tests/test_builtin_gate.s"
