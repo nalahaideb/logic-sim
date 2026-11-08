@@ -4,7 +4,11 @@
  *
  *   TEST(name) { CHECK(cond); CHECK_EQ(a, b); CHECK_THROWS(expr); }
  *
- * Run the test binary with a substring argument to run only matching tests.
+ *   logicsim_tests                    run everything
+ *   logicsim_tests --file test_net    only the tests in tests/test_net.cpp
+ *   logicsim_tests dff                only tests whose name contains "dff"
+ *
+ * CMake registers one CTest entry per test file using --file.
  */
 
 #ifndef TEST_FRAMEWORK_H
@@ -22,8 +26,20 @@ namespace test
     struct Case
     {
         const char* name;
+        std::string file;   ///< Stem of the defining file, e.g. "test_net".
         std::function<void()> fn;
     };
+
+    /// "path/to/test_net.cpp" -> "test_net" (handles / and \\ separators).
+    inline std::string fileStem(const char* path)
+    {
+        std::string s(path);
+        const std::size_t slash = s.find_last_of("/\\");
+        if (slash != std::string::npos) s.erase(0, slash + 1);
+        const std::size_t dot = s.rfind('.');
+        if (dot != std::string::npos) s.erase(dot);
+        return s;
+    }
 
     inline std::vector<Case>& registry()
     {
@@ -39,9 +55,9 @@ namespace test
 
     struct Registrar
     {
-        Registrar(const char* name, std::function<void()> fn)
+        Registrar(const char* name, const char* file, std::function<void()> fn)
         {
-            registry().push_back(Case{name, std::move(fn)});
+            registry().push_back(Case{name, fileStem(file), std::move(fn)});
         }
     };
 
@@ -76,7 +92,7 @@ namespace test
 
 #define TEST(name)                                                        \
     static void name();                                                   \
-    static test::Registrar TEST_CONCAT(registrar_, name)(#name, name);    \
+    static test::Registrar TEST_CONCAT(registrar_, name)(#name, __FILE__, name); \
     static void name()
 
 #define CHECK(cond)                                                       \
