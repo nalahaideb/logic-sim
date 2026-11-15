@@ -166,7 +166,7 @@ CMakeFiles/logicsim.dir/src/main.cpp.o: \
  /usr/include/c++/14/bits/stl_tree.h /usr/include/c++/14/bits/stl_map.h \
  /usr/include/c++/14/bits/stl_multimap.h /usr/include/c++/14/optional \
  /usr/include/c++/14/utility /usr/include/c++/14/bits/stl_relops.h \
- /home/student/work/logic-sim/include/BuiltinGate.h \
+ /home/student/work/logic-sim/include/Adder.h \
  /home/student/work/logic-sim/include/Gate.h /usr/include/c++/14/cmath \
  /usr/include/math.h /usr/include/bits/math-vector.h \
  /usr/include/bits/libm-simd-decl-stubs.h \
@@ -191,10 +191,14 @@ CMakeFiles/logicsim.dir/src/main.cpp.o: \
  /home/student/work/logic-sim/include/Types.h \
  /home/student/work/logic-sim/include/EventQueue.h \
  /home/student/work/logic-sim/include/Net.h /usr/include/c++/14/cassert \
- /usr/include/assert.h /home/student/work/logic-sim/include/Clock.h \
+ /usr/include/assert.h /home/student/work/logic-sim/include/BuiltinGate.h \
+ /home/student/work/logic-sim/include/Clock.h \
  /home/student/work/logic-sim/include/FlipFlop.h \
  /home/student/work/logic-sim/include/Input.h \
  /home/student/work/logic-sim/include/Latch.h \
  /home/student/work/logic-sim/include/Module.h \
+ /home/student/work/logic-sim/include/Mux.h \
+ /home/student/work/logic-sim/include/Register.h \
+ /home/student/work/logic-sim/include/Shifter.h \
  /home/student/work/logic-sim/include/VcdWriter.h \
  /home/student/work/logic-sim/include/Simulator.h
