@@ -357,6 +357,30 @@ src/Module.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Module.cpp.s
 .PHONY : src/Module.cpp.s
 
+src/Mux.o: src/Mux.cpp.o
+.PHONY : src/Mux.o
+
+# target to build an object file
+src/Mux.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Mux.cpp.o
+.PHONY : src/Mux.cpp.o
+
+src/Mux.i: src/Mux.cpp.i
+.PHONY : src/Mux.i
+
+# target to preprocess a source file
+src/Mux.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Mux.cpp.i
+.PHONY : src/Mux.cpp.i
+
+src/Mux.s: src/Mux.cpp.s
+.PHONY : src/Mux.s
+
+# target to generate assembly for a file
+src/Mux.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Mux.cpp.s
+.PHONY : src/Mux.cpp.s
+
 src/Net.o: src/Net.cpp.o
 .PHONY : src/Net.o
 
@@ -573,6 +597,30 @@ tests/test_module.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_module.cpp.s
 .PHONY : tests/test_module.cpp.s
 
+tests/test_mux.o: tests/test_mux.cpp.o
+.PHONY : tests/test_mux.o
+
+# target to build an object file
+tests/test_mux.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_mux.cpp.o
+.PHONY : tests/test_mux.cpp.o
+
+tests/test_mux.i: tests/test_mux.cpp.i
+.PHONY : tests/test_mux.i
+
+# target to preprocess a source file
+tests/test_mux.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_mux.cpp.i
+.PHONY : tests/test_mux.cpp.i
+
+tests/test_mux.s: tests/test_mux.cpp.s
+.PHONY : tests/test_mux.s
+
+# target to generate assembly for a file
+tests/test_mux.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_mux.cpp.s
+.PHONY : tests/test_mux.cpp.s
+
 tests/test_net.o: tests/test_net.cpp.o
 .PHONY : tests/test_net.o
 
@@ -729,6 +777,9 @@ help:
 	@echo "... src/Module.o"
 	@echo "... src/Module.i"
 	@echo "... src/Module.s"
+	@echo "... src/Mux.o"
+	@echo "... src/Mux.i"
+	@echo "... src/Mux.s"
 	@echo "... src/Net.o"
 	@echo "... src/Net.i"
 	@echo "... src/Net.s"
@@ -756,6 +807,9 @@ help:
 	@echo "... tests/test_module.o"
 	@echo "... tests/test_module.i"
 	@echo "... tests/test_module.s"
+	@echo "... tests/test_mux.o"
+	@echo "... tests/test_mux.i"
+	@echo "... tests/test_mux.s"
 	@echo "... tests/test_net.o"
 	@echo "... tests/test_net.i"
 	@echo "... tests/test_net.s"
