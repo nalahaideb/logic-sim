@@ -26,6 +26,7 @@ add_library(logicsim_core STATIC
     src/Adder.cpp
     src/Mux.cpp
     src/Shifter.cpp
+    src/Register.cpp
 )
 
 target_include_directories(logicsim_core PUBLIC
@@ -85,6 +86,7 @@ if(LOGICSIM_BUILD_TESTS)
       adder
       mux
       shifter
+      register
     )
     set(test_sources tests/test_main.cpp)
     foreach(name IN LISTS LOGICSIM_TEST_FILES)

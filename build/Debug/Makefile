@@ -405,6 +405,30 @@ src/Net.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Net.cpp.s
 .PHONY : src/Net.cpp.s
 
+src/Register.o: src/Register.cpp.o
+.PHONY : src/Register.o
+
+# target to build an object file
+src/Register.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Register.cpp.o
+.PHONY : src/Register.cpp.o
+
+src/Register.i: src/Register.cpp.i
+.PHONY : src/Register.i
+
+# target to preprocess a source file
+src/Register.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Register.cpp.i
+.PHONY : src/Register.cpp.i
+
+src/Register.s: src/Register.cpp.s
+.PHONY : src/Register.s
+
+# target to generate assembly for a file
+src/Register.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Register.cpp.s
+.PHONY : src/Register.cpp.s
+
 src/Shifter.o: src/Shifter.cpp.o
 .PHONY : src/Shifter.o
 
@@ -669,6 +693,30 @@ tests/test_net.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_net.cpp.s
 .PHONY : tests/test_net.cpp.s
 
+tests/test_register.o: tests/test_register.cpp.o
+.PHONY : tests/test_register.o
+
+# target to build an object file
+tests/test_register.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_register.cpp.o
+.PHONY : tests/test_register.cpp.o
+
+tests/test_register.i: tests/test_register.cpp.i
+.PHONY : tests/test_register.i
+
+# target to preprocess a source file
+tests/test_register.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_register.cpp.i
+.PHONY : tests/test_register.cpp.i
+
+tests/test_register.s: tests/test_register.cpp.s
+.PHONY : tests/test_register.s
+
+# target to generate assembly for a file
+tests/test_register.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_register.cpp.s
+.PHONY : tests/test_register.cpp.s
+
 tests/test_sequential.o: tests/test_sequential.cpp.o
 .PHONY : tests/test_sequential.o
 
@@ -831,6 +879,9 @@ help:
 	@echo "... src/Net.o"
 	@echo "... src/Net.i"
 	@echo "... src/Net.s"
+	@echo "... src/Register.o"
+	@echo "... src/Register.i"
+	@echo "... src/Register.s"
 	@echo "... src/Shifter.o"
 	@echo "... src/Shifter.i"
 	@echo "... src/Shifter.s"
@@ -864,6 +915,9 @@ help:
 	@echo "... tests/test_net.o"
 	@echo "... tests/test_net.i"
 	@echo "... tests/test_net.s"
+	@echo "... tests/test_register.o"
+	@echo "... tests/test_register.i"
+	@echo "... tests/test_register.s"
 	@echo "... tests/test_sequential.o"
 	@echo "... tests/test_sequential.i"
 	@echo "... tests/test_sequential.s"
