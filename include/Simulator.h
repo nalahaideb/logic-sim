@@ -20,6 +20,7 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+#include "Adder.h"
 #include "BuiltinGate.h"
 #include "Clock.h"
 #include "EventQueue.h"
@@ -28,7 +29,10 @@
 #include "Input.h"
 #include "Latch.h"
 #include "Module.h"
+#include "Mux.h"
 #include "Net.h"
+#include "Register.h"
+#include "Shifter.h"
 #include "Types.h"
 
 /**
@@ -103,6 +107,85 @@ public:
                     std::vector<Net*> outputs,
                     std::string name = "",
                     bool active_high = true);
+
+    /**
+     * @brief Adds an N-bit adder.
+     *
+     * Pins, least significant bit first: inputs {A0..A(n-1), B0..B(n-1), CIN},
+     * outputs {S0..S(n-1), COUT}. See Adder.
+     *
+     * @param inputs  Input pins; trailing ones may be omitted.
+     * @param outputs Output pins; trailing ones may be omitted.
+     * @param size    Bits per operand, at least 1.
+     * @param name    Instance name; generated ("adder7") if empty.
+     * @return The new adder, owned by this Simulator.
+     * @throws std::invalid_argument on a bad size, too many pins or a foreign net.
+     */
+    Adder& addAdder(std::vector<Net*> inputs,
+                    std::vector<Net*> outputs,
+                    std::size_t size,
+                    std::string name = "");
+
+    /**
+     * @brief Adds a multiplexer choosing between @p width inputs of
+     *        @p bit_width bits each.
+     *
+     * Pins, least significant bit first: inputs {D0[..], D1[..], ...,
+     * S0..S(k-1)}, outputs {Y0..Y(b-1)}. See Mux.
+     *
+     * @param inputs    Data pins, then select pins; trailing ones may be omitted.
+     * @param outputs   Output pins; trailing ones may be omitted.
+     * @param width     Number of data inputs, at least 2.
+     * @param bit_width Bits per data input and per output, at least 1.
+     * @param name      Instance name; generated ("mux7") if empty.
+     * @return The new mux, owned by this Simulator.
+     * @throws std::invalid_argument on bad sizes, too many pins or a foreign net.
+     */
+    Mux& addMux(std::vector<Net*> inputs,
+                std::vector<Net*> outputs,
+                std::size_t width,
+                std::size_t bit_width,
+                std::string name = "");
+
+    /**
+     * @brief Adds a barrel shifter.
+     *
+     * Pins, least significant bit first: inputs {D0..D(n-1), S0..S(k-1)},
+     * outputs {Y0..Y(n-1)}. See Shifter.
+     *
+     * @param type    Which shift or rotate to perform.
+     * @param inputs  Data pins, then shift-amount pins; trailing ones may be omitted.
+     * @param outputs Output pins; trailing ones may be omitted.
+     * @param size    Bits in the value being shifted, at least 2.
+     * @param name    Instance name; generated ("sra7") if empty.
+     * @return The new shifter, owned by this Simulator.
+     * @throws std::invalid_argument on a bad size, too many pins or a foreign net.
+     */
+    Shifter& addShifter(Shifter::Type type,
+                        std::vector<Net*> inputs,
+                        std::vector<Net*> outputs,
+                        std::size_t size,
+                        std::string name = "");
+
+    /**
+     * @brief Adds an N-bit register.
+     *
+     * Pins, least significant bit first: inputs {D0..D(n-1), CLK, EN, RESET,
+     * OE}, outputs {Q0..Q(n-1)}. See Register.
+     *
+     * @param inputs  Data pins, then CLK, EN, RESET, OE; trailing ones may be omitted.
+     * @param outputs Output pins; trailing ones may be omitted.
+     * @param size    Bits stored, at least 1.
+     * @param name    Instance name; generated ("register7") if empty.
+     * @param edge    Clock edge that loads the register.
+     * @return The new register, owned by this Simulator.
+     * @throws std::invalid_argument on a bad size, too many pins or a foreign net.
+     */
+    Register& addRegister(std::vector<Net*> inputs,
+                          std::vector<Net*> outputs,
+                          std::size_t size,
+                          std::string name = "",
+                          Register::Edge edge = Register::Edge::Rising);
 
     Input& addInput(Net* output,
                     std::string name = "",

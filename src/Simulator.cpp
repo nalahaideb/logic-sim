@@ -7,7 +7,6 @@
 
 namespace
 {
-    /// Deeper than any real design; catches modules that contain themselves.
     constexpr unsigned kMaxModuleDepth = 64;
 } // namespace
 
@@ -100,6 +99,41 @@ Latch& Simulator::addLatch(std::vector<Net*> inputs,
                            bool active_high)
 {
     return emplace<Latch>(std::move(inputs), std::move(outputs), std::move(name), active_high);
+}
+
+Adder& Simulator::addAdder(std::vector<Net*> inputs,
+                           std::vector<Net*> outputs,
+                           std::size_t size,
+                           std::string name)
+{
+    return emplace<Adder>(std::move(inputs), std::move(outputs), std::move(name), size);
+}
+
+Mux& Simulator::addMux(std::vector<Net*> inputs,
+                       std::vector<Net*> outputs,
+                       std::size_t width,
+                       std::size_t bit_width,
+                       std::string name)
+{
+    return emplace<Mux>(std::move(inputs), std::move(outputs), std::move(name), width, bit_width);
+}
+
+Shifter& Simulator::addShifter(Shifter::Type type,
+                               std::vector<Net*> inputs,
+                               std::vector<Net*> outputs,
+                               std::size_t size,
+                               std::string name)
+{
+    return emplace<Shifter>(type, std::move(inputs), std::move(outputs), std::move(name), size);
+}
+
+Register& Simulator::addRegister(std::vector<Net*> inputs,
+                                 std::vector<Net*> outputs,
+                                 std::size_t size,
+                                 std::string name,
+                                 Register::Edge edge)
+{
+    return emplace<Register>(std::move(inputs), std::move(outputs), std::move(name), size, edge);
 }
 
 Input& Simulator::addInput(Net* output, std::string name, LogicValue initial)

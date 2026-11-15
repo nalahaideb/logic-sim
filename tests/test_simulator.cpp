@@ -390,3 +390,77 @@ TEST(sim_ids_names_and_lookup)
     CHECK_EQ(sim.nets().size(), std::size_t{2});
     CHECK_EQ(sim.gates().size(), std::size_t{1});
 }
+
+TEST(sim_component_helpers)
+{
+    Simulator sim;
+    auto nets = [&](std::size_t n)
+    {
+        std::vector<Net*> v;
+        for (std::size_t i = 0; i < n; ++i) v.push_back(&sim.addNet());
+        return v;
+    };
+    auto drive = [&](const std::vector<Net*>& v, unsigned value)
+    {
+        for (std::size_t i = 0; i < v.size(); ++i) sim.addInput(v[i], "", toLogic((value >> i) & 1));
+    };
+    auto read = [](const std::vector<Net*>& v)
+    {
+        int x = 0;
+        for (std::size_t i = 0; i < v.size(); ++i)
+        {
+            if (!isKnown(v[i]->getValue())) return -1;
+            if (v[i]->getValue() == H) x |= 1 << i;
+        }
+        return x;
+    };
+    auto concat = [](std::vector<Net*> a, const std::vector<Net*>& b)
+    {
+        a.insert(a.end(), b.begin(), b.end());
+        return a;
+    };
+
+    // Adder: 5 + 6, carry-in left unconnected.
+    auto a = nets(4), b = nets(4), sum = nets(5);
+    drive(a, 5);
+    drive(b, 6);
+    Adder& adder = sim.addAdder(concat(a, b), sum, 4);
+
+    // Mux: 3 inputs of 2 bits (1, 2, 3), select = 2.
+    auto d = nets(6), sel = nets(2), y = nets(2);
+    drive(d, 0b11'10'01);
+    drive(sel, 2);
+    Mux& mux = sim.addMux(concat(d, sel), y, 3, 2, "picker");
+
+    // Shifter: 0x96 = 1001_0110, arithmetic right by 2 = 1110_0101.
+    auto sd = nets(8), amount = nets(3), so = nets(8);
+    drive(sd, 0x96);
+    drive(amount, 2);
+    Shifter& sh = sim.addShifter(Shifter::Type::SRA, concat(sd, amount), so, 8);
+
+    // Register: loads the adder's sum on a rising edge.
+    auto q = nets(5);
+    Net& clk = sim.addNet("clk");
+    Input& cin = sim.addInput(&clk, "CLK", L);
+    Register& reg = sim.addRegister(concat(sum, {&clk}), q, 5);
+
+    sim.runUntilIdle();
+    CHECK_EQ(read(sum), 11);
+    CHECK_EQ(read(y), 3);
+    CHECK_EQ(read(so), 0xE5);
+    CHECK_EQ(read(q), 0);
+    sim.setInput(cin, H);
+    sim.runUntilIdle();
+    CHECK_EQ(read(q), 11);
+
+    // Generated or given names, and ids, work like any other gate.
+    CHECK_EQ(adder.getName(), "adder" + std::to_string(adder.id()));
+    CHECK_EQ(mux.getName(), std::string("picker"));
+    CHECK_EQ(sh.getName(), "sra" + std::to_string(sh.id()));
+    CHECK_EQ(reg.getName(), "register" + std::to_string(reg.id()));
+    CHECK(sim.gate(reg.id()) == &reg);
+
+    // Nets from another Simulator are rejected, as everywhere else.
+    Simulator other;
+    CHECK_THROWS(other.addAdder({sum[0]}, {}, 1));
+}
