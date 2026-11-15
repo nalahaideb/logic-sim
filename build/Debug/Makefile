@@ -405,6 +405,30 @@ src/Net.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Net.cpp.s
 .PHONY : src/Net.cpp.s
 
+src/Shifter.o: src/Shifter.cpp.o
+.PHONY : src/Shifter.o
+
+# target to build an object file
+src/Shifter.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Shifter.cpp.o
+.PHONY : src/Shifter.cpp.o
+
+src/Shifter.i: src/Shifter.cpp.i
+.PHONY : src/Shifter.i
+
+# target to preprocess a source file
+src/Shifter.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Shifter.cpp.i
+.PHONY : src/Shifter.cpp.i
+
+src/Shifter.s: src/Shifter.cpp.s
+.PHONY : src/Shifter.s
+
+# target to generate assembly for a file
+src/Shifter.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Shifter.cpp.s
+.PHONY : src/Shifter.cpp.s
+
 src/Simulator.o: src/Simulator.cpp.o
 .PHONY : src/Simulator.o
 
@@ -669,6 +693,30 @@ tests/test_sequential.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_sequential.cpp.s
 .PHONY : tests/test_sequential.cpp.s
 
+tests/test_shifter.o: tests/test_shifter.cpp.o
+.PHONY : tests/test_shifter.o
+
+# target to build an object file
+tests/test_shifter.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_shifter.cpp.o
+.PHONY : tests/test_shifter.cpp.o
+
+tests/test_shifter.i: tests/test_shifter.cpp.i
+.PHONY : tests/test_shifter.i
+
+# target to preprocess a source file
+tests/test_shifter.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_shifter.cpp.i
+.PHONY : tests/test_shifter.cpp.i
+
+tests/test_shifter.s: tests/test_shifter.cpp.s
+.PHONY : tests/test_shifter.s
+
+# target to generate assembly for a file
+tests/test_shifter.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_shifter.cpp.s
+.PHONY : tests/test_shifter.cpp.s
+
 tests/test_simulator.o: tests/test_simulator.cpp.o
 .PHONY : tests/test_simulator.o
 
@@ -783,6 +831,9 @@ help:
 	@echo "... src/Net.o"
 	@echo "... src/Net.i"
 	@echo "... src/Net.s"
+	@echo "... src/Shifter.o"
+	@echo "... src/Shifter.i"
+	@echo "... src/Shifter.s"
 	@echo "... src/Simulator.o"
 	@echo "... src/Simulator.i"
 	@echo "... src/Simulator.s"
@@ -816,6 +867,9 @@ help:
 	@echo "... tests/test_sequential.o"
 	@echo "... tests/test_sequential.i"
 	@echo "... tests/test_sequential.s"
+	@echo "... tests/test_shifter.o"
+	@echo "... tests/test_shifter.i"
+	@echo "... tests/test_shifter.s"
 	@echo "... tests/test_simulator.o"
 	@echo "... tests/test_simulator.i"
 	@echo "... tests/test_simulator.s"

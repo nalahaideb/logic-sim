@@ -25,6 +25,7 @@ add_library(logicsim_core STATIC
     src/VcdWriter.cpp
     src/Adder.cpp
     src/Mux.cpp
+    src/Shifter.cpp
 )
 
 target_include_directories(logicsim_core PUBLIC
@@ -83,6 +84,7 @@ if(LOGICSIM_BUILD_TESTS)
       vcd
       adder
       mux
+      shifter
     )
     set(test_sources tests/test_main.cpp)
     foreach(name IN LISTS LOGICSIM_TEST_FILES)

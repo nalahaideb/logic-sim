@@ -1,7 +1,7 @@
 /**
  * @file Mux.h
  * @author Sebastian Paulus
- * @date 2026/11/07
+ * @date 2026/11/15
  * @brief N-bit mux as a single primitive.
  */
 
