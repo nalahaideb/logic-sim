@@ -86,6 +86,9 @@ qt_add_qml_module(logiSYN
         Sandbox.qml
         SOURCES simwrapper.h simwrapper.cpp
         SOURCES gatewrapper.h gatewrapper.cpp
+        SOURCES input_wrapper.h
+        SOURCES storage_wrapper.h
+        SOURCES lazyevaluator.h lazyevaluator.cpp
 )
 
 
