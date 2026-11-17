@@ -1,14 +1,15 @@
 #ifndef GATEWRAPPER_H
 #define GATEWRAPPER_H
-#include <QObject>
-#include <QQmlEngine>
+#include <string>
+#include <vector>
 #include "Net.h"
 #include "BuiltinGate.h"
 
-//ONLY FOR "BuiltinGate" CLASS FROM LOGIC-SIM, SEE "CircuitWrapper" FOR USER-DEFINED GATE COLLECTIONS
+//ONLY FOR "BuiltinGate" CLASS FROM LOGIC-SIM, SEE "CircuitWrapper"
+//FOR USER-DEFINED GATE COLLECTIONS
+//plain data carrier (QML -> SimWrapper), not a QObject / QML type
 class GateWrapper
 {
-    QML_ELEMENT
 public:
     GateWrapper(const std::vector< Net * > & inputs, const std::vector< Net * > & outputs,
                 const BuiltinGate::Type t, const std::string n ="")
@@ -25,9 +26,8 @@ private:
     std::vector< Net * > input_wires;
     std::vector< Net * > output_wires;
     std::string name;
-    uint32_t id_;
+    uint32_t id_ = 0;
     BuiltinGate::Type type;
-//    BuiltinGate gate_;
 };
 
 #endif // GATEWRAPPER_H

@@ -27,6 +27,11 @@ BuiltinGate::Type GateWrapper::get_type() const
 
 std::string GateWrapper::get_type_str() const
 {
+    return BuiltinGate::gateName(type);
+}
 
+void GateWrapper::set_id(const uint32_t id)
+{
+    id_ = id;
 }
 
