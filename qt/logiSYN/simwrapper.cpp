@@ -74,10 +74,33 @@ void SimWrapper::add_storage(const std::vector< StorageWrapper > & elements)
         try
         {
             Gate * gate = nullptr;
+            const FlipFlop::Edge ff_edge = s.falling ? FlipFlop::Edge::Falling : FlipFlop::Edge::Rising;
             if (s.kind == "dff")
-                gate = &sim_->addFlipFlop(FlipFlop::Type::D, s.inputs, s.outputs);
+                gate = &sim_->addFlipFlop(FlipFlop::Type::D, s.inputs, s.outputs, "", ff_edge);
+            else if (s.kind == "tff")
+                gate = &sim_->addFlipFlop(FlipFlop::Type::T, s.inputs, s.outputs, "", ff_edge);
+            else if (s.kind == "jkff")
+                gate = &sim_->addFlipFlop(FlipFlop::Type::JK, s.inputs, s.outputs, "", ff_edge);
+            else if (s.kind == "srff")
+                gate = &sim_->addFlipFlop(FlipFlop::Type::SR, s.inputs, s.outputs, "", ff_edge);
             else if (s.kind == "latch")
                 gate = &sim_->addLatch(s.inputs, s.outputs);
+            else if (s.kind == "adder")
+                gate = &sim_->addAdder(s.inputs, s.outputs, s.size);
+            else if (s.kind == "mux")
+                gate = &sim_->addMux(s.inputs, s.outputs, s.width, s.bit_width);
+            else if (s.kind == "shifter")
+            {
+                Shifter::Type t = Shifter::Type::SLL;
+                if (s.op == "srl")      t = Shifter::Type::SRL;
+                else if (s.op == "sra") t = Shifter::Type::SRA;
+                else if (s.op == "rol") t = Shifter::Type::ROL;
+                else if (s.op == "ror") t = Shifter::Type::ROR;
+                gate = &sim_->addShifter(t, s.inputs, s.outputs, s.size);
+            }
+            else if (s.kind == "register")
+                gate = &sim_->addRegister(s.inputs, s.outputs, s.size, "",
+                                          s.falling ? Register::Edge::Falling : Register::Edge::Rising);
             else
             {
                 qWarning() << "[SimWrapper::add_storage]: unknown kind" << s.kind;
@@ -114,6 +137,19 @@ void SimWrapper::add_inputs(const std::vector< InputWrapper > & inputs)
         {
             qWarning() << "[SimWrapper::add_inputs]:" << e.what();
         }
+    }
+}
+
+void SimWrapper::add_instance(const Module & module, const std::vector< Net * > & inputs,
+                              const std::vector< Net * > & outputs, const std::string & name)
+{
+    try
+    {
+        sim_->instantiate(module, inputs, outputs, name);
+    }
+    catch (const std::exception & e)
+    {
+        qWarning() << "[SimWrapper::add_instance]:" << QString::fromStdString(name) << e.what();
     }
 }
 

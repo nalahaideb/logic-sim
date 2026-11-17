@@ -89,7 +89,13 @@ qt_add_qml_module(logiSYN
         SOURCES input_wrapper.h
         SOURCES storage_wrapper.h
         SOURCES lazyevaluator.h lazyevaluator.cpp
+        SOURCES customlibrary.h customlibrary.cpp
 )
+
+# custom circuits are saved as <name>.json in this folder (created on first save).
+# Override at run time with the LOGISYN_CIRCUITS_DIR environment variable (e.g. a Docker volume).
+set(LOGISYN_CIRCUITS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/circuits" CACHE PATH "Default folder for custom circuit files")
+target_compile_definitions(logiSYN PRIVATE LOGISYN_DEFAULT_CIRCUITS_DIR="${LOGISYN_CIRCUITS_DIR}")
 
 
 if(${QT_VERSION} VERSION_LESS 6.1.0)

@@ -9,13 +9,45 @@ ApplicationWindow
     width: 1000
     height: 720
     visible: true
-    title: "Sandbox"
+    title: editorMode ? "Custom circuit: " + (editName !== "" ? editName : "new") : "Sandbox"
+    // the editor window locks the sandbox while it is open
+    modality: editorMode ? Qt.ApplicationModal : Qt.NonModal
 
     signal user_submit(var nets, var gates, var inputs, var outputs, string mode)
     signal custom_circuit()   // placeholder button in the toolbar
     signal layout_changed()   // emitted when wiring or the gate set changes (results go stale)
     signal input_toggled(string name, bool value)   // an INPUT switch was flipped
     signal step_requested()   // "next" button in step mode
+    signal edit_circuit(string name)     // Custom section: right-click a tile -> Edit...
+    signal delete_circuit(string name)   // Custom section: right-click a tile -> Delete...
+    // editor mode only: Done (ports in pin order as [{ name, net }], netlist = getNetlist(),
+    // layout = exportLayout()) and Cancel
+    signal editor_done(string name, var inputs, var outputs, var netlist, var layout)
+    signal editor_cancel()
+
+    // ------------------------------------------------------------------
+    // Custom circuits. The same file runs as the sandbox and, with editorMode, as the custom
+    // circuit editor window (opened by SandboxWindow::open_editor). INPUT / OUTPUT items are the
+    // circuit's ports there; their pin order on the finished part is top to bottom.
+    // ------------------------------------------------------------------
+    property bool editorMode: false
+    property string editName: ""        // circuit being edited ("" = new one)
+    property var customLibrary: ({})    // { name: { inputs: [ports], outputs: [ports], deps: [names] } }
+    property string circuitsDir: ""     // where the JSON files live (tooltip in the Custom section)
+    property int layoutVersion: 0       // bumped by commit(), lets bindings follow canvas edits
+    property string message: ""         // timed notice (showMessage)
+    // editor: "" when Done may be pressed, else what is missing (re-evaluated on every canvas change)
+    readonly property string editorHint: editorMode ? (layoutVersion, customLibrary, editorProblem(nameField.text)) : ""
+
+    onClosing: (close) =>
+    {
+        // closing the editor window = Cancel (with the unsaved-changes question)
+        if (editorMode)
+        {
+            close.accepted = false
+            requestCancel()
+        }
+    }
 
     // ------------------------------------------------------------------
     // State
@@ -269,6 +301,7 @@ ApplicationWindow
     // ------------------------------------------------------------------
     function commit(layout)
     {
+        layoutVersion++
         netCache = null
         refreshPins()
         validateSelection()
@@ -699,6 +732,179 @@ ApplicationWindow
         }
     }
 
+    // ------------------------------------------------------------------
+    // Part catalogue. partSpec() is the single source of every part's pins (in the core's
+    // pin order), title and size; params hold the per-part settings (bits, mux inputs, ...).
+    // ------------------------------------------------------------------
+    readonly property var simpleKinds: ["AND", "NAND", "OR", "NOR", "XOR", "XNOR", "NOT", "BUF"]
+    readonly property var complexKinds: ["ADDER", "MUX", "SHIFTER", "REGISTER", "DFF", "TFF", "JKFF", "SRFF", "LATCH"]
+    readonly property var shiftOps: ["SLL", "SRL", "SRA", "ROL", "ROR"]
+    readonly property int maxPins: 32     // pin pool per placed part (see the pins Repeater)
+
+    function defaultParams(kind)
+    {
+        switch (kind)
+        {
+        case "ADDER":    return { size: 1 }
+        case "MUX":      return { width: 2, bits: 1 }
+        case "SHIFTER":  return { op: "SLL", size: 4 }
+        case "REGISTER": return { size: 4, falling: false }
+        case "CUSTOM":   return { name: "" }
+        case "DFF": case "TFF": case "JKFF": case "SRFF":
+            return { falling: false, setReset: false }
+        default:         return {}
+        }
+    }
+
+    // does this kind have anything for the settings box to show?
+    function hasSettings(kind)
+    {
+        if (kind === "CUSTOM")
+            return false
+        if (kind === "INPUT" || kind === "OUTPUT")
+            return editorMode           // port name
+        return Object.keys(defaultParams(kind)).length > 0
+    }
+
+    // smallest k with 2^k >= n (select / shift-amount lines, as in Mux.h / Shifter.h)
+    function selectBits(n)
+    {
+        var k = 0
+        while ((1 << k) < n)
+            ++k
+        return k
+    }
+
+    function numbered(prefix, n)
+    {
+        var a = []
+        for (var i = 0; i < n; ++i)
+            a.push(prefix + i)
+        return a
+    }
+
+    function partSpec(kind, params)
+    {
+        var p = Object.assign(defaultParams(kind), params || {})
+        var ins, outs, title
+        switch (kind)
+        {
+        case "INPUT":
+            return { ins: [], outs: ["Y"], title: "", box: false, terminal: true, width: 60, height: 36, params: p }
+        case "OUTPUT":
+            return { ins: ["A"], outs: [], title: "", box: false, terminal: true, width: 60, height: 36, params: p }
+        case "NOT": case "BUF":
+            return { ins: ["A"], outs: ["Y"], title: kind, box: false, width: 80, height: 50, params: p }
+        case "AND": case "NAND": case "OR": case "NOR": case "XOR": case "XNOR":
+            return { ins: ["A", "B"], outs: ["Y"], title: kind, box: false, width: 80, height: 50, params: p }
+        case "ADDER":       // {A0..An-1, B0..Bn-1, CIN} -> {S0..Sn-1, COUT}
+            ins = numbered("A", p.size).concat(numbered("B", p.size), ["CIN"])
+            outs = numbered("S", p.size).concat(["COUT"])
+            title = "ADDER " + p.size + "b"
+            break
+        case "MUX":         // {D0[..], D1[..], ..., S0..Sk-1} -> {Y0..Yb-1}
+            ins = []
+            for (var i = 0; i < p.width; ++i)
+            {
+                if (p.bits === 1)
+                    ins.push("D" + i)
+                else
+                    for (var b = 0; b < p.bits; ++b)
+                        ins.push("D" + i + "." + b)
+            }
+            ins = ins.concat(numbered("S", selectBits(p.width)))
+            outs = p.bits === 1 ? ["Y"] : numbered("Y", p.bits)
+            title = "MUX " + p.width + ":1"
+            break
+        case "SHIFTER":     // {D0..Dn-1, S0..Sk-1} -> {Y0..Yn-1}
+            ins = numbered("D", p.size).concat(numbered("S", selectBits(p.size)))
+            outs = numbered("Y", p.size)
+            title = p.op + " " + p.size + "b"
+            break
+        case "REGISTER":    // {D0..Dn-1, CLK, EN, RESET, OE} -> {Q0..Qn-1}
+            ins = numbered("D", p.size).concat(["CLK", "EN", "RESET", "OE"])
+            outs = numbered("Q", p.size)
+            title = "REG " + p.size + "b"
+            break
+        case "DFF": case "TFF": case "JKFF": case "SRFF":   // {data.., CLK, SET, RESET} -> {Q, QN}
+            ins = (kind === "DFF" ? ["D"] : kind === "TFF" ? ["T"] : kind === "JKFF" ? ["J", "K"] : ["S", "R"])
+                  .concat(["CLK"], p.setReset ? ["SET", "RESET"] : [])
+            outs = ["Q", "Q̅"]
+            title = kind === "DFF" ? "D FF" : kind === "TFF" ? "T FF" : kind === "JKFF" ? "JK FF" : "SR FF"
+            break
+        case "CUSTOM":      // ports of the saved circuit, in pin order (see customLibrary)
+            var def = customLibrary[p.name]
+            ins = def ? def.inputs.slice() : []
+            outs = def ? def.outputs.slice() : []
+            title = p.name !== "" ? p.name : "?"
+            break
+        case "LATCH":       // {D, EN} -> {Q, QN}
+            ins = ["D", "EN"]
+            outs = ["Q", "Q̅"]
+            title = "LATCH"
+            break
+        default:
+            return { ins: [], outs: [], title: kind, box: true, width: 100, height: 70, params: p }
+        }
+
+        // box size: room for every pin (20px apart) and for both label columns plus the title
+        var longest = function(a) { var m = 0; for (var j = 0; j < a.length; ++j) m = Math.max(m, a[j].length); return m }
+        var height = Math.max(70, 20 * (Math.max(ins.length, outs.length) + 1))
+        var width = Math.max(100, 24 + 7 * longest(ins) + 7 * longest(outs) + 8 * title.length + 20)
+        return { ins: ins, outs: outs, title: title, box: true,
+                 width: Math.ceil(width / 10) * 10, height: Math.ceil(height / 10) * 10, params: p }
+    }
+
+    function pinByLabel(g, label)
+    {
+        for (var j = 0; j < g.inCount + g.outCount; ++j)
+        {
+            var p = g.pinRepeater.itemAt(j)
+            if (p.pinLabel === label)
+                return p
+        }
+        return null
+    }
+
+    // change a part's settings. Pin objects are never recreated (fixed pool), and every wire end
+    // on the part follows its pin LABEL: B0 stays on B0 even when the pin moves. Ends whose label
+    // no longer exists come loose where the pin was. Undo re-applies the old settings the same way.
+    function setParams(g, params)
+    {
+        if (activeWire || dragJunction)
+            return
+        var recs = []
+        var ends = ["a", "b"]
+        for (var i = 0; i < wires.length; ++i)
+            for (var k = 0; k < 2; ++k)
+            {
+                var o = wires[i][ends[k]]
+                if (isPin(o) && o.gate === g)
+                    recs.push({ wire: wires[i], end: ends[k], label: o.pinLabel, x: o.cx, y: o.cy })
+            }
+        var old = g.params
+        applyParams(g, params, recs)
+        pushUndo(function() { applyParams(g, old, recs) })
+        commit(true)
+    }
+
+    function applyParams(g, params, recs)
+    {
+        g.params = params
+        for (var r = 0; r < recs.length; ++r)
+        {
+            var pin = pinByLabel(g, recs[r].label)
+            if (pin)
+                recs[r].wire[recs[r].end] = pin
+            else
+            {
+                recs[r].wire[recs[r].end + "x"] = recs[r].x
+                recs[r].wire[recs[r].end + "y"] = recs[r].y
+                recs[r].wire[recs[r].end] = null
+            }
+        }
+    }
+
     // a pin is "connected" when its net reaches at least one other pin
     function refreshPins()
     {
@@ -706,7 +912,7 @@ ApplicationWindow
         for (var i = 0; i < gates.length; ++i)
         {
             var rep = gates[i].pinRepeater
-            for (var j = 0; j < rep.count; ++j)
+            for (var j = 0; j < gates[i].inCount + gates[i].outCount; ++j)
             {
                 var p = rep.itemAt(j)
                 p.connected = n.pinCount(p) >= 2
@@ -721,7 +927,7 @@ ApplicationWindow
         for (var i = 0; i < gates.length; ++i)
         {
             var rep = gates[i].pinRepeater
-            for (var j = 0; j < rep.count; ++j)
+            for (var j = 0; j < gates[i].inCount + gates[i].outCount; ++j)
             {
                 var p = rep.itemAt(j)
                 var dx = p.cx - x
@@ -763,13 +969,8 @@ ApplicationWindow
         snapToGrid(g)
         g.z = 2
         g.gateId = nextGateId++
-        if (g.kind === "INPUT")
-        {
-            var n = nextInputIndex++
-            g.label = n < 26 ? String.fromCharCode(65 + n) : "I" + n
-        }
-        else if (g.kind === "OUTPUT")
-            g.label = "Y" + nextOutputIndex++
+        if (g.kind === "INPUT" || g.kind === "OUTPUT")
+            g.label = nextLabel(g.kind)
         gates.push(g)
         pushUndo(function()
         {
@@ -781,6 +982,28 @@ ApplicationWindow
         })
         select("gate", g)
         commit(true)
+    }
+
+    // next free INPUT ("A", "B", ..., "I26") / OUTPUT ("Y0", ...) label, skipping labels in use
+    // (ports can be renamed in the editor, and loaded layouts bring their own labels)
+    function nextLabel(kind)
+    {
+        var used = {}
+        for (var i = 0; i < gates.length; ++i)
+            used[gates[i].label.toLowerCase()] = true
+        for (;;)
+        {
+            var label
+            if (kind === "INPUT")
+            {
+                var n = nextInputIndex++
+                label = n < 26 ? String.fromCharCode(65 + n) : "I" + n
+            }
+            else
+                label = "Y" + nextOutputIndex++
+            if (!used[label.toLowerCase()])
+                return label
+        }
     }
 
     // permanent removal (undo of a placement)
@@ -1131,7 +1354,7 @@ ApplicationWindow
         for (i = 0; i < gates.length; ++i)
         {
             rep = gates[i].pinRepeater
-            for (j = 0; j < rep.count; ++j)
+            for (j = 0; j < gates[i].inCount + gates[i].outCount; ++j)
             {
                 var k = pinKey(rep.itemAt(j))
                 uf[k] = k
@@ -1174,7 +1397,7 @@ ApplicationWindow
         for (i = 0; i < gates.length; ++i)
         {
             rep = gates[i].pinRepeater
-            for (j = 0; j < rep.count; ++j)
+            for (j = 0; j < gates[i].inCount + gates[i].outCount; ++j)
             {
                 r = find(pinKey(rep.itemAt(j)))
                 pins[r] = (pins[r] || 0) + 1
@@ -1227,8 +1450,17 @@ ApplicationWindow
                 ins.push(nets.of(g.pinRepeater.itemAt(j)))
             for (j = g.inCount; j < g.inCount + g.outCount; ++j)
                 outs.push(nets.of(g.pinRepeater.itemAt(j)))
-            // DFF: inputs {D, CLK}, LATCH: inputs {D, EN}; both: outputs {Q, QN}
-            out.push({ type: g.kind, inputs: ins, outputs: outs })
+            // pin order = partSpec() order = the core's pin order (Adder.h, Mux.h, FlipFlop.h, ...)
+            var entry = { type: g.kind, inputs: ins, outputs: outs, params: g.spec.params }
+            if (g.kind === "CUSTOM")
+            {
+                // custom parts bind their ports by NAME (see customlibrary.h)
+                var pins = {}
+                for (j = 0; j < g.inCount + g.outCount; ++j)
+                    pins[g.pinRepeater.itemAt(j).pinLabel] = nets.of(g.pinRepeater.itemAt(j))
+                entry.pins = pins
+            }
+            out.push(entry)
         }
         return out
     }
@@ -1289,6 +1521,301 @@ ApplicationWindow
              : wireConnected
     }
 
+    // ------------------------------------------------------------------
+    // Custom circuits: library, names, ports, editor Done / Cancel
+    // ------------------------------------------------------------------
+
+    // C++ -> QML: the saved circuits. Placed custom parts keep their wires by port name; ends on
+    // ports that no longer exist come loose (same rule as setParams).
+    function setCustomLibrary(lib, dir)
+    {
+        var recs = []
+        var ends = ["a", "b"]
+        for (var i = 0; i < wires.length; ++i)
+            for (var k = 0; k < 2; ++k)
+            {
+                var o = wires[i][ends[k]]
+                if (isPin(o) && o.gate.kind === "CUSTOM")
+                    recs.push({ wire: wires[i], end: ends[k], gate: o.gate, label: o.pinLabel, x: o.cx, y: o.cy })
+            }
+        customLibrary = lib
+        if (dir !== undefined)
+            circuitsDir = dir
+        for (var r = 0; r < recs.length; ++r)
+        {
+            var pin = pinByLabel(recs[r].gate, recs[r].label)
+            if (pin)
+                recs[r].wire[recs[r].end] = pin
+            else
+            {
+                recs[r].wire[recs[r].end + "x"] = recs[r].x
+                recs[r].wire[recs[r].end + "y"] = recs[r].y
+                recs[r].wire[recs[r].end] = null
+            }
+        }
+        commit(true)
+    }
+
+    // C++ -> QML: short notice at the bottom of the canvas
+    function showMessage(text)
+    {
+        message = text
+        messageTimer.restart()
+    }
+
+    // does custom circuit `a` contain `b` (directly or through other circuits)?
+    function circuitContains(a, b)
+    {
+        var todo = [a], seen = {}
+        while (todo.length > 0)
+        {
+            var cur = todo.pop()
+            if (seen[cur])
+                continue
+            seen[cur] = true
+            var deps = customLibrary[cur] ? customLibrary[cur].deps : []
+            for (var i = 0; i < deps.length; ++i)
+            {
+                if (deps[i] === b)
+                    return true
+                todo.push(deps[i])
+            }
+        }
+        return false
+    }
+
+    // tiles of one palette section: [{ kind, params, label }]
+    function sectionTiles(id)
+    {
+        var kinds = id === "simple" ? simpleKinds : id === "complex" ? complexKinds
+                  : id === "io" ? ["INPUT", "OUTPUT"] : []
+        var out = []
+        for (var i = 0; i < kinds.length; ++i)
+            out.push({ kind: kinds[i], params: defaultParams(kinds[i]), label: kinds[i] })
+        if (id === "custom")
+        {
+            var names = Object.keys(customLibrary).sort(function(p, q) { return p.toLowerCase() < q.toLowerCase() ? -1 : 1 })
+            for (i = 0; i < names.length; ++i)
+            {
+                // the editor never offers the circuit being edited, or anything containing it (loops)
+                if (editorMode && editName !== "" && (names[i] === editName || circuitContains(names[i], editName)))
+                    continue
+                out.push({ kind: "CUSTOM", params: { name: names[i] }, label: names[i] })
+            }
+        }
+        return out
+    }
+
+    // placed copies of a custom circuit, including deleted ones undo could bring back
+    function placedCount(name)
+    {
+        var n = 0, all = gates.concat(graveyard)
+        for (var i = 0; i < all.length; ++i)
+            if (all[i].kind === "CUSTOM" && all[i].params.name === name)
+                ++n
+        return n
+    }
+
+    function requestDelete(name)
+    {
+        var n = placedCount(name)
+        if (n > 0)
+        {
+            showMessage("Remove the " + n + " placed " + name + (n === 1 ? " part" : " parts") + " first (and clear undo with \"clear\" if needed).")
+            return
+        }
+        confirm("Delete " + name + "?", "This deletes " + name + ".json from\n" + circuitsDir,
+                function() { delete_circuit(name) })
+    }
+
+    readonly property var reservedNames: [
+        "and", "nand", "or", "nor", "xor", "xnor", "not", "buf", "bufif0", "bufif1", "notif0", "notif1",
+        "pullup", "pulldown", "adder", "mux", "shifter", "register", "dff", "tff", "jkff", "srff", "latch",
+        "sll", "srl", "sra", "rol", "ror", "input", "output", "custom", "clock", "module"
+    ]
+
+    // "" if `name` is fine for the circuit being edited, else why not (C++ checks again on save)
+    function nameProblem(name)
+    {
+        if (name === "")
+            return "Give the circuit a name."
+        if (!/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(name))
+            return "Names start with a letter and use only letters, digits and _ (max 32)."
+        if (reservedNames.indexOf(name.toLowerCase()) >= 0)
+            return "\"" + name + "\" is a built-in part name."
+        if (editName !== "" && name === editName)
+            return ""
+        var names = Object.keys(customLibrary)
+        for (var i = 0; i < names.length; ++i)
+            if (names[i].toLowerCase() === name.toLowerCase())
+                return "A custom circuit called \"" + names[i] + "\" already exists."
+        return ""
+    }
+
+    // "" if INPUT / OUTPUT item g may be called `name`
+    function portNameProblem(name, g)
+    {
+        if (!/^[A-Za-z][A-Za-z0-9_]{0,15}$/.test(name))
+            return "Port names start with a letter and use letters, digits and _ (max 16)."
+        if (/^[nN][0-9]+$/.test(name))
+            return "\"" + name + "\" looks like an internal net name (n0, n1, ...)."
+        for (var i = 0; i < gates.length; ++i)
+            if (gates[i] !== g && gates[i].isTerminal && gates[i].label.toLowerCase() === name.toLowerCase())
+                return "Another port is already called \"" + gates[i].label + "\"."
+        return ""
+    }
+
+    function renamePort(g, name)
+    {
+        if (name === g.label)
+            return
+        var problem = portNameProblem(name, g)
+        if (problem !== "")
+        {
+            showMessage(problem)
+            return
+        }
+        var old = g.label
+        g.label = name
+        pushUndo(function() { g.label = old })
+        commit(true)
+    }
+
+    // ports of the circuit being edited, top to bottom (then left to right): [{ name, net }]
+    function portsOf(kind)
+    {
+        var nets = buildNets()
+        var items = gates.filter(function(g) { return g.kind === kind })
+        items.sort(function(p, q) { return p.y !== q.y ? p.y - q.y : p.x - q.x })
+        return items.map(function(g) { return { name: g.label, net: nets.of(g.pinRepeater.itemAt(0)) } })
+    }
+
+    // "" when Done may be pressed, else what is missing
+    function editorProblem(name)
+    {
+        var problem = nameProblem(name)
+        if (problem !== "")
+            return problem
+        var ins = 0, outs = 0, seen = {}
+        for (var i = 0; i < gates.length; ++i)
+        {
+            if (!gates[i].isTerminal)
+                continue
+            if (gates[i].kind === "INPUT") ++ins; else ++outs
+            var key = gates[i].label.toLowerCase()
+            if (seen[key])
+                return "Two ports are called \"" + gates[i].label + "\"."
+            seen[key] = true
+        }
+        if (ins === 0 || outs === 0)
+            return "Add at least one INPUT and one OUTPUT (they become the part's pins)."
+        if (ins + outs > maxPins)
+            return "At most " + maxPins + " ports in total."
+        return ""
+    }
+
+    function finishEditor(name)
+    {
+        if (editorProblem(name) !== "")
+            return
+        editor_done(name, portsOf("INPUT"), portsOf("OUTPUT"), getNetlist(), exportLayout())
+    }
+
+    function requestCancel()
+    {
+        if (undoDepth > 0)
+            confirm("Discard this circuit?", "Your changes in the editor will be lost.", function() { editor_cancel() })
+        else
+            editor_cancel()
+    }
+
+    // yes / no dialog; fn runs on Yes
+    function confirm(title, text, fn)
+    {
+        confirmDialog.title = title
+        confirmDialog.text = text
+        confirmDialog.yesAction = fn
+        confirmDialog.open()
+    }
+
+    // ------------------------------------------------------------------
+    // Canvas <-> plain data (custom circuit files keep this to reopen them in the editor)
+    //   { gates: [{ kind, params, x, y, label, value }], junctions: [{ id, x, y }],
+    //     wires: [{ a, b }] }  with each end { gate: index, pin: label } | { junction: id } | { x, y }
+    // ------------------------------------------------------------------
+    function exportLayout()
+    {
+        function endRef(w, e)
+        {
+            var o = w[e]
+            if (isPin(o))
+                return { gate: gates.indexOf(o.gate), pin: o.pinLabel, x: o.cx, y: o.cy }
+            if (isJunction(o))
+                return { junction: o.id }
+            return { x: w[e + "x"], y: w[e + "y"] }
+        }
+        var out = { gates: [], junctions: [], wires: [] }
+        for (var i = 0; i < gates.length; ++i)
+        {
+            var g = gates[i]
+            out.gates.push({ kind: g.kind, params: g.spec.params, x: g.x, y: g.y, label: g.label, value: g.value })
+        }
+        for (i = 0; i < junctions.length; ++i)
+            out.junctions.push({ id: junctions[i].id, x: junctions[i].x, y: junctions[i].y })
+        for (i = 0; i < wires.length; ++i)
+            out.wires.push({ a: endRef(wires[i], "a"), b: endRef(wires[i], "b") })
+        return out
+    }
+
+    function importLayout(obj)
+    {
+        clearAll()
+        if (!obj || !obj.gates)
+            return
+        var made = []
+        for (var i = 0; i < obj.gates.length; ++i)
+        {
+            var e = obj.gates[i]
+            var g = gateComp.createObject(world, { kind: e.kind, params: e.params || ({}) })
+            g.x = e.x
+            g.y = e.y
+            g.z = 2
+            g.gateId = nextGateId++
+            g.label = e.label || ""
+            g.value = !!e.value
+            gates.push(g)
+            made.push(g)
+            if (g.kind === "INPUT") ++nextInputIndex
+            else if (g.kind === "OUTPUT") ++nextOutputIndex
+        }
+        var byId = {}
+        for (i = 0; i < (obj.junctions || []).length; ++i)
+        {
+            var j = { isJunction: true, id: nextJunctionId++, x: obj.junctions[i].x, y: obj.junctions[i].y }
+            byId[obj.junctions[i].id] = j
+            junctions.push(j)
+        }
+        function resolve(ref, w, e)
+        {
+            var target = null
+            if (ref.gate !== undefined && ref.gate >= 0 && ref.gate < made.length)
+                target = pinByLabel(made[ref.gate], ref.pin)
+            else if (ref.junction !== undefined)
+                target = byId[ref.junction] || null
+            w[e] = target
+            w[e + "x"] = ref.x !== undefined ? ref.x : 0     // free end, or where a missing pin was
+            w[e + "y"] = ref.y !== undefined ? ref.y : 0
+        }
+        for (i = 0; i < (obj.wires || []).length; ++i)
+        {
+            var w = {}
+            resolve(obj.wires[i].a, w, "a")
+            resolve(obj.wires[i].b, w, "b")
+            wires.push(w)
+        }
+        commit(true)
+    }
+
     // toolbar buttons (top right of the canvas)
     function toolbarClick(name)
     {
@@ -1338,7 +1865,7 @@ ApplicationWindow
     Shortcut { sequence: "Shift+Down"; onActivated: window.panBy(0, 200) }
 
     // ------------------------------------------------------------------
-    // One component for every placeable item: AND OR NOT XOR NAND DFF LATCH INPUT OUTPUT
+    // One component for every placeable item (see partSpec for the catalogue)
     // ------------------------------------------------------------------
     Component
     {
@@ -1348,92 +1875,136 @@ ApplicationWindow
         {
             id: g
             property string kind: "AND"
+            property var params: ({})        // per-part settings, see defaultParams() / setParams()
             property bool preview: false     // true for the icons in the palette
             property bool value: false       // INPUT only: the switch position
             property string level: "?"       // OUTPUT only: "0", "1", "X"... set by window.setOutputs()
             property string label: ""        // INPUT / OUTPUT only
             property int gateId: -1
-            readonly property bool isTerminal: kind === "INPUT" || kind === "OUTPUT"
-            // flip-flop / latch: inputs {D, CLK} / {D, EN}, outputs {Q, QN} (see FlipFlop.h / Latch.h)
-            readonly property bool isStorage: kind === "DFF" || kind === "LATCH"
-            readonly property int inCount: kind === "INPUT" ? 0 : ((kind === "NOT" || kind === "OUTPUT") ? 1 : 2)
-            readonly property int outCount: kind === "OUTPUT" ? 0 : (isStorage ? 2 : 1)
+            readonly property var spec: window.partSpec(kind, params)
+            readonly property bool isTerminal: spec.terminal === true
+            readonly property bool isBox: spec.box === true      // complex parts: labelled box
+            readonly property int inCount: spec.ins.length
+            readonly property int outCount: spec.outs.length
             readonly property bool lit: !preview && (kind === "INPUT" ? value : level === "1")
             readonly property string caption: preview ? (kind === "INPUT" ? "IN" : "OUT")
                                                       : label + " = " + (kind === "INPUT" ? (value ? "1" : "0") : level)
             property alias pinRepeater: pins
 
-            width: isTerminal ? 60 : (isStorage ? 100 : 80)
-            height: isTerminal ? 36 : (isStorage ? 70 : 50)
+            width: spec.width
+            height: spec.height
+
+            // y of pin `i` of `n` on one side (shared by the pins and the box labels)
+            function pinY(i, n)
+            {
+                if (isBox)
+                    return (i + 1) * height / (n + 1)
+                return n === 1 ? height / 2 : (i === 0 ? height * 0.3 : height * 0.7)
+            }
 
             onKindChanged: art.requestPaint()
             onXChanged: { wireLayer.requestPaint(); selectionLayer.requestPaint() }
             onYChanged: { wireLayer.requestPaint(); selectionLayer.requestPaint() }
 
-            // flip-flop / latch symbol: labeled box
+            // complex part symbol: labelled box, one label per pin
             Rectangle
             {
                 anchors.fill: parent
-                visible: g.isStorage
+                visible: g.isBox
                 radius: 3
                 color: "#3b4252"
                 border.color: "#e6edf3"
                 border.width: 2
 
-                // pin labels sit inside the box, clear of the pin circles (they reach 6px in)
-                Text { x: 12; y: parent.height * 0.3 - height / 2; text: "D"; color: "#c9d1d9"; font.pixelSize: 11 }
-                Text
+                // input labels (CLK gets the edge-triggered triangle, with a bubble for falling edge)
+                Repeater
                 {
-                    x: 12; y: parent.height * 0.7 - height / 2
-                    visible: g.kind !== "DFF"
-                    text: "EN"
-                    color: "#c9d1d9"; font.pixelSize: 11
-                }
-                // DFF clock input: the usual edge-triggered triangle
-                Shape
-                {
-                    visible: g.kind === "DFF"
-                    x: 8; y: parent.height * 0.7 - 6
-                    width: 10; height: 12
-                    preferredRendererType: Shape.CurveRenderer
-                    ShapePath
+                    model: g.isBox ? g.spec.ins : []
+                    delegate: Item
                     {
-                        strokeColor: "#c9d1d9"
-                        strokeWidth: 1.5
-                        fillColor: "transparent"
-                        startX: 0; startY: 0
-                        PathLine { x: 10; y: 6 }
-                        PathLine { x: 0; y: 12 }
+                        readonly property bool isClock: modelData === "CLK"
+                        x: 0
+                        y: g.pinY(index, g.inCount) - 8
+                        width: g.width / 2
+                        height: 16
+
+                        Text
+                        {
+                            visible: !parent.isClock
+                            x: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData
+                            color: "#c9d1d9"
+                            font.pixelSize: 11
+                        }
+                        Rectangle
+                        {
+                            visible: parent.isClock && g.spec.params.falling === true
+                            x: 7; anchors.verticalCenter: parent.verticalCenter
+                            width: 7; height: 7; radius: 3.5
+                            color: "transparent"; border.color: "#c9d1d9"; border.width: 1.5
+                        }
+                        Shape
+                        {
+                            visible: parent.isClock
+                            x: g.spec.params.falling === true ? 15 : 8
+                            y: 2
+                            width: 10; height: 12
+                            preferredRendererType: Shape.CurveRenderer
+                            ShapePath
+                            {
+                                strokeColor: "#c9d1d9"
+                                strokeWidth: 1.5
+                                fillColor: "transparent"
+                                startX: 0; startY: 0
+                                PathLine { x: 10; y: 6 }
+                                PathLine { x: 0; y: 12 }
+                            }
+                        }
                     }
                 }
-                Text { anchors.right: parent.right; anchors.rightMargin: 12; y: parent.height * 0.3 - height / 2; text: "Q"; color: "#c9d1d9"; font.pixelSize: 11 }
-                Text { anchors.right: parent.right; anchors.rightMargin: 12; y: parent.height * 0.7 - height / 2; text: "Q̅"; color: "#c9d1d9"; font.pixelSize: 11 }
+                // output labels
+                Repeater
+                {
+                    model: g.isBox ? g.spec.outs : []
+                    delegate: Text
+                    {
+                        x: g.width - 12 - width
+                        y: g.pinY(index, g.outCount) - height / 2
+                        text: modelData
+                        color: "#c9d1d9"
+                        font.pixelSize: 11
+                    }
+                }
                 Text
                 {
                     anchors.centerIn: parent
-                    text: g.kind === "DFF" ? "DFF" : "LATCH"
+                    text: g.spec.title
                     color: "white"; font.pixelSize: 12; font.bold: true
                 }
             }
 
-            // gate symbol
+            // simple gate symbol
             Canvas
             {
                 id: art
                 anchors.fill: parent
-                visible: !g.isTerminal && !g.isStorage
+                visible: !g.isTerminal && !g.isBox
 
                 onPaint:
                 {
                     var ctx = getContext("2d")
                     ctx.clearRect(0, 0, width, height)
 
+                    var k = g.kind
                     var w = width, h = height, mid = h / 2
-                    var bubble = (g.kind === "NAND" || g.kind === "NOT")
-                    var x0 = 6 + (g.kind === "XOR" ? 6 : 0)
+                    var single = (k === "NOT" || k === "BUF")
+                    var bubble = (k === "NAND" || k === "NOR" || k === "XNOR" || k === "NOT")
+                    var xorish = (k === "XOR" || k === "XNOR")
+                    var x0 = 6 + (xorish ? 6 : 0)
                     var x1 = w - 6 - (bubble ? 8 : 0)
                     var d = x1 - x0
-                    var ins = (g.kind === "NOT") ? [mid] : [h * 0.3, h * 0.7]
+                    var ins = single ? [mid] : [h * 0.3, h * 0.7]
 
                     ctx.lineWidth = 2
                     ctx.lineJoin = "round"
@@ -1453,7 +2024,7 @@ ApplicationWindow
 
                     // body
                     ctx.beginPath()
-                    if (g.kind === "AND" || g.kind === "NAND")
+                    if (k === "AND" || k === "NAND")
                     {
                         var xm = x0 + d * 0.5
                         var cx = xm + (x1 - xm) * 4 / 3
@@ -1463,14 +2034,14 @@ ApplicationWindow
                         ctx.lineTo(x0, h - 1)
                         ctx.closePath()
                     }
-                    else if (g.kind === "NOT")
+                    else if (single)
                     {
                         ctx.moveTo(x0, 2)
                         ctx.lineTo(x1, mid)
                         ctx.lineTo(x0, h - 2)
                         ctx.closePath()
                     }
-                    else // OR, XOR
+                    else // OR, NOR, XOR, XNOR
                     {
                         ctx.moveTo(x0, 1)
                         ctx.bezierCurveTo(x0 + d * 0.5, 1, x0 + d * 0.8, h * 0.25, x1, mid)
@@ -1481,8 +2052,8 @@ ApplicationWindow
                     ctx.fill()
                     ctx.stroke()
 
-                    // XOR: extra curve behind the body
-                    if (g.kind === "XOR")
+                    // XOR / XNOR: extra curve behind the body
+                    if (xorish)
                     {
                         ctx.beginPath()
                         ctx.moveTo(x0 - 6, 1)
@@ -1499,6 +2070,21 @@ ApplicationWindow
                         ctx.stroke()
                     }
                 }
+            }
+
+            // simple gate name, inside the body (a Text so it stays sharp when zoomed)
+            Text
+            {
+                visible: !g.isTerminal && !g.isBox
+                readonly property bool single: g.kind === "NOT" || g.kind === "BUF"
+                readonly property bool xorish: g.kind === "XOR" || g.kind === "XNOR"
+                // centre of the widest part of the body
+                x: (single ? 20 : (xorish ? 30 : 26)) - width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                text: g.kind
+                color: "#e6edf3"
+                font.pixelSize: single ? 9 : 10
+                font.bold: true
             }
 
             // INPUT symbol (click to toggle) and OUTPUT symbol (lamp, driven by the simulator)
@@ -1611,17 +2197,22 @@ ApplicationWindow
                 }
             }
 
-            // pins: indices 0..inCount-1 are inputs, index inCount is the output (OUTPUT items have none)
+            // pins: indices 0..inCount-1 are inputs, then the outputs (spec order = the core's pin order).
+            // Placed parts get a fixed pool of maxPins pins and only the first inCount + outCount are
+            // active: changing a part's settings never destroys pins that wires / undo still point at.
             Repeater
             {
                 id: pins
-                model: g.inCount + g.outCount
+                model: g.preview ? g.inCount + g.outCount : window.maxPins
 
                 delegate: Rectangle
                 {
                     readonly property var gate: g
                     readonly property int pinIndex: index
+                    readonly property bool active: index < g.inCount + g.outCount
                     readonly property bool isOutput: index >= g.inCount
+                    // (|| "": bindings can briefly see the new spec before `active` updates)
+                    readonly property string pinLabel: (!active ? "" : (isOutput ? g.spec.outs[index - g.inCount] : g.spec.ins[index])) || ""
                     property bool connected: false                   // set by window.refreshPins()
                     readonly property real cx: g.x + x + width / 2    // centre, in canvas coordinates
                     readonly property real cy: g.y + y + height / 2
@@ -1632,11 +2223,11 @@ ApplicationWindow
                     color: g.preview ? "#8b949e" : (connected ? window.wireConnected : window.wireDisconnected)
                     border.color: "#1e2127"
                     border.width: 1
+                    visible: active
                     x: isOutput ? g.width - 6 : -6
-                    // two pins on a side sit at 30% / 70% height, a single pin at 50%
                     readonly property int sideIndex: isOutput ? index - g.inCount : index
                     readonly property int sideCount: isOutput ? g.outCount : g.inCount
-                    y: (sideCount === 1 ? g.height / 2 : (sideIndex === 0 ? g.height * 0.3 : g.height * 0.7)) - 6
+                    y: (active ? g.pinY(sideIndex, sideCount) : 0) - 6
 
                     // snap hint: ring around the pin a dragged wire end / junction will connect to
                     Rectangle
@@ -1656,7 +2247,7 @@ ApplicationWindow
                     {
                         anchors.fill: parent
                         anchors.margins: -5
-                        enabled: !g.preview
+                        enabled: !g.preview && parent.active
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
 
                         onPressed: (mouse) =>
@@ -1696,7 +2287,7 @@ ApplicationWindow
         //drag source for gate types
         Rectangle
         {
-            Layout.preferredWidth: 160
+            Layout.preferredWidth: 190
             Layout.fillHeight: true
             color: "#2b2f38"
             z: 10 //draw above the canvas so dragged tiles aren't hidden
@@ -1715,84 +2306,240 @@ ApplicationWindow
                     font.bold: true
                 }
 
-                Repeater
+                // collapsible sections; not flickable by mouse (drags start ghosts), wheel / scrollbar scroll it
+                Flickable
                 {
-                    model: ["AND", "OR", "NOT", "XOR", "NAND", "DFF", "LATCH", "INPUT", "OUTPUT"]
+                    id: palette
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    interactive: false
+                    contentWidth: width
+                    contentHeight: sections.implicitHeight
+                    // the scrollbar gets its own strip (sections shrink when it shows) instead of covering tiles
+                    readonly property bool overflowing: contentHeight > height
+                    ScrollBar.vertical: ScrollBar { id: paletteBar; policy: palette.overflowing ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
 
-                    delegate: Rectangle
+                    WheelHandler
                     {
-                        id: tile
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 54
-                        radius: 4
-                        color: "#3a404c"
-
-                        Text
+                        target: null
+                        onWheel: (event) =>
                         {
-                            x: 8
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: modelData
-                            color: "#c9d1d9"
-                            font.pixelSize: 11
+                            palette.contentY = Math.max(0, Math.min(palette.contentHeight - palette.height,
+                                                                    palette.contentY - event.angleDelta.y / 2))
                         }
+                    }
 
-                        // fixed-size slot that holds the preview icon
-                        Item
+                    ColumnLayout
+                    {
+                        id: sections
+                        width: palette.width - (palette.overflowing ? paletteBar.width + 4 : 0)
+                        spacing: 6
+
+                        Repeater
                         {
-                            id: slot
-                            width: 80
-                            height: 50
-                            anchors.right: parent.right
-                            anchors.rightMargin: 10
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
+                            model: [
+                                { id: "simple", title: "Simple gates", open: true, collapsible: true },
+                                { id: "complex", title: "Complex", open: false, collapsible: true },
+                                { id: "custom", title: "Custom", open: true, collapsible: true },
+                                { id: "io", title: "I/O", open: true, collapsible: false }
+                            ]
 
-                        Component.onCompleted:
-                        {
-                            var icon = gateComp.createObject(slot, { kind: modelData, preview: true })
-                            // big symbols (DFF / LATCH) are shrunk to fit the slot
-                            var s = Math.min(1, slot.width / icon.width, slot.height / icon.height)
-                            icon.transformOrigin = Item.TopLeft
-                            icon.scale = s
-                            icon.x = slot.width - icon.width * s
-                            icon.y = (slot.height - icon.height * s) / 2
-                        }
-
-                        // dragging a tile spawns a real item that follows the mouse
-                        MouseArea
-                        {
-                            property var ghost: null
-
-                            anchors.fill: parent
-
-                            onPressed: (mouse) =>
+                            delegate: ColumnLayout
                             {
-                                var p = mapToItem(window.contentItem, mouse.x, mouse.y)
-                                // drawn at the canvas zoom so it matches what lands (scales about its centre)
-                                ghost = gateComp.createObject(window.contentItem, { kind: modelData, z: 100, scale: window.zoom })
-                                ghost.x = p.x - ghost.width / 2
-                                ghost.y = p.y - ghost.height / 2
-                            }
-                            onPositionChanged: (mouse) =>
-                            {
-                                if (!ghost)
-                                    return
-                                var p = mapToItem(window.contentItem, mouse.x, mouse.y)
-                                ghost.x = p.x - ghost.width / 2
-                                ghost.y = p.y - ghost.height / 2
-                            }
-                            onReleased:
-                            {
-                                if (!ghost)
-                                    return
-                                window.dropGate(ghost)
-                                ghost = null
+                                id: section
+                                property bool open: modelData.open
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                // header: click to open / close
+                                Rectangle
+                                {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 26
+                                    radius: 4
+                                    color: modelData.collapsible && hdr.containsMouse ? "#353a45" : "transparent"
+
+                                    Text
+                                    {
+                                        x: 4
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: (modelData.collapsible ? (section.open ? "▾ " : "▸ ") : "─ ") + modelData.title
+                                        color: "#c9d1d9"
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+
+                                    MouseArea
+                                    {
+                                        id: hdr
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        enabled: modelData.collapsible
+                                        cursorShape: modelData.collapsible ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                        onClicked: section.open = !section.open
+                                        ToolTip.visible: modelData.id === "custom" && containsMouse && window.circuitsDir !== ""
+                                        ToolTip.text: "Saved in " + window.circuitsDir
+                                        ToolTip.delay: 600
+                                    }
+
+                                    // Custom: "+ new" opens the editor (not inside the editor itself)
+                                    Rectangle
+                                    {
+                                        visible: modelData.id === "custom" && !window.editorMode
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 48
+                                        height: 20
+                                        radius: 3
+                                        color: newMouse.containsMouse ? "#2f6feb" : "#3a404c"
+                                        Text { anchors.centerIn: parent; text: "+ new"; color: "white"; font.pixelSize: 11 }
+                                        MouseArea
+                                        {
+                                            id: newMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: window.custom_circuit()
+                                        }
+                                    }
+                                }
+
+                                Text
+                                {
+                                    visible: section.open && modelData.id === "custom" && tileRepeater.count === 0
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    color: "#6e7681"
+                                    font.pixelSize: 11
+                                    text: window.editorMode ? "No other custom circuits to use here."
+                                                            : "No custom circuits yet. Click + new to build one."
+                                }
+
+                                GridLayout
+                                {
+                                    visible: section.open
+                                    Layout.fillWidth: true
+                                    columns: 2
+                                    columnSpacing: 6
+                                    rowSpacing: 6
+
+                                    Repeater
+                                    {
+                                        id: tileRepeater
+                                        model: window.sectionTiles(modelData.id)
+
+                                        delegate: Rectangle
+                                        {
+                                            id: tile
+                                            readonly property string kind: modelData.kind
+                                            readonly property var params: modelData.params
+                                            readonly property bool isCustom: modelData.kind === "CUSTOM"
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 58
+                                            radius: 4
+                                            color: tileMouse.containsMouse ? "#454c59" : "#3a404c"
+
+                                            // fixed-size slot for the preview icon (fixed so it is valid before layout)
+                                            Item
+                                            {
+                                                id: slot
+                                                width: 56
+                                                height: 34
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                y: 4
+                                            }
+
+                                            Text
+                                            {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                anchors.bottom: parent.bottom
+                                                anchors.bottomMargin: 3
+                                                text: modelData.label
+                                                width: Math.min(implicitWidth, tile.width - 6)
+                                                elide: Text.ElideRight
+                                                color: "#c9d1d9"
+                                                font.pixelSize: 10
+                                            }
+
+                                            Component.onCompleted:
+                                            {
+                                                var icon = gateComp.createObject(slot, { kind: tile.kind, preview: true,
+                                                                                        params: tile.params })
+                                                // shrink to fit the slot
+                                                var s = Math.min(1, slot.width / icon.width, slot.height / icon.height)
+                                                icon.transformOrigin = Item.TopLeft
+                                                icon.scale = s
+                                                icon.x = (slot.width - icon.width * s) / 2
+                                                icon.y = (slot.height - icon.height * s) / 2
+                                            }
+
+                                            // dragging a tile spawns a real item that follows the mouse
+                                            MouseArea
+                                            {
+                                                id: tileMouse
+                                                property var ghost: null
+
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                preventStealing: true
+                                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+
+                                                onPressed: (mouse) =>
+                                                {
+                                                    if (mouse.button === Qt.RightButton)
+                                                    {
+                                                        // custom circuits: Edit... / Delete... (sandbox only)
+                                                        if (tile.isCustom && !window.editorMode)
+                                                            tileMenu.popup()
+                                                        return
+                                                    }
+                                                    var p = mapToItem(window.contentItem, mouse.x, mouse.y)
+                                                    // drawn at the canvas zoom so it matches what lands (scales about its centre)
+                                                    ghost = gateComp.createObject(window.contentItem,
+                                                                                  { kind: tile.kind, params: tile.params,
+                                                                                    z: 100, scale: window.zoom })
+                                                    ghost.x = p.x - ghost.width / 2
+                                                    ghost.y = p.y - ghost.height / 2
+                                                }
+                                                onPositionChanged: (mouse) =>
+                                                {
+                                                    if (!ghost)
+                                                        return
+                                                    var p = mapToItem(window.contentItem, mouse.x, mouse.y)
+                                                    ghost.x = p.x - ghost.width / 2
+                                                    ghost.y = p.y - ghost.height / 2
+                                                }
+                                                onReleased:
+                                                {
+                                                    if (!ghost)
+                                                        return
+                                                    window.dropGate(ghost)
+                                                    ghost = null
+                                                }
+                                            }
+
+                                            Menu
+                                            {
+                                                id: tileMenu
+                                                MenuItem
+                                                {
+                                                    text: "Edit…"
+                                                    onTriggered: window.edit_circuit(tile.params.name)
+                                                }
+                                                MenuItem
+                                                {
+                                                    text: "Delete…"
+                                                    onTriggered: window.requestDelete(tile.params.name)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                Item { Layout.fillHeight: true } // spacer
 
                 RowLayout
                 {
@@ -1803,6 +2550,7 @@ ApplicationWindow
                     Rectangle
                     {
                         id: customButton
+                        visible: !window.editorMode     // the editor only previews
                         Layout.fillWidth: true
                         Layout.preferredHeight: 40
                         color: "darkgray"
@@ -2080,6 +2828,223 @@ ApplicationWindow
                 }
             }
 
+            // settings box (top left): shown for a selected part that has settings
+            Rectangle
+            {
+                id: settingsBox
+                readonly property var part: (window.selected && window.selected.kind === "gate"
+                                             && window.hasSettings(window.selected.ref.kind)) ? window.selected.ref : null
+                readonly property string k: part ? part.kind : ""
+                readonly property var p: part ? part.spec.params : ({})
+                readonly property bool isFF: k === "DFF" || k === "TFF" || k === "JKFF" || k === "SRFF"
+
+                // copy the part's params, change one, apply through setParams (one undo step)
+                function change(key, v)
+                {
+                    if (!part || p[key] === v)
+                        return
+                    var np = Object.assign({}, p)
+                    np[key] = v
+                    window.setParams(part, np)
+                }
+
+                visible: part !== null
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.margins: 10
+                z: 6
+                width: settingsCol.implicitWidth + 20
+                height: settingsCol.implicitHeight + 16
+                radius: 4
+                color: "#2b2f38"
+                border.color: "#3a404c"
+
+                ColumnLayout
+                {
+                    id: settingsCol
+                    x: 10
+                    y: 8
+                    spacing: 6
+
+                    Text
+                    {
+                        text: !settingsBox.part ? ""
+                              : settingsBox.part.isTerminal ? (settingsBox.k === "INPUT" ? "Input port" : "Output port")
+                              : settingsBox.part.spec.title + " settings"
+                        color: "white"
+                        font.bold: true
+                        font.pixelSize: 13
+                    }
+
+                    // editor: port name of an INPUT / OUTPUT (Enter or leaving the field applies it)
+                    RowLayout
+                    {
+                        visible: settingsBox.k === "INPUT" || settingsBox.k === "OUTPUT"
+                        Text { text: "name"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+                        TextField
+                        {
+                            id: portField
+                            Layout.preferredWidth: 110
+                            maximumLength: 16
+                            // the port being renamed is pinned when typing starts: clicking another
+                            // part ends the edit AFTER the selection already moved on
+                            property var target: null
+                            onTextEdited: target = settingsBox.part
+                            onEditingFinished:
+                            {
+                                if (target)
+                                    window.renamePort(target, text)
+                                target = null
+                            }
+                        }
+                        Binding { target: portField; property: "text"; value: settingsBox.part ? settingsBox.part.label : "" }
+                    }
+
+                    // bits: adder / shifter / register
+                    RowLayout
+                    {
+                        visible: settingsBox.k === "ADDER" || settingsBox.k === "SHIFTER" || settingsBox.k === "REGISTER"
+                        Text { text: "bits"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+                        SpinBox
+                        {
+                            id: sizeSpin
+                            from: settingsBox.k === "SHIFTER" ? 2 : 1
+                            to: 8
+                            editable: false      // keeps Backspace / Delete for deleting the part
+                            focusPolicy: Qt.NoFocus
+                            onValueModified: settingsBox.change("size", value)
+                        }
+                        Binding { target: sizeSpin; property: "value"; value: settingsBox.p.size || 1 }
+                    }
+
+                    // mux: data inputs and bits per input
+                    RowLayout
+                    {
+                        visible: settingsBox.k === "MUX"
+                        Text { text: "inputs"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+                        SpinBox
+                        {
+                            id: widthSpin
+                            from: 2; to: 8
+                            editable: false
+                            focusPolicy: Qt.NoFocus
+                            onValueModified: settingsBox.change("width", value)
+                        }
+                        Binding { target: widthSpin; property: "value"; value: settingsBox.p.width || 2 }
+                    }
+                    RowLayout
+                    {
+                        visible: settingsBox.k === "MUX"
+                        Text { text: "bits"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+                        SpinBox
+                        {
+                            id: bitsSpin
+                            from: 1; to: 2
+                            editable: false
+                            focusPolicy: Qt.NoFocus
+                            onValueModified: settingsBox.change("bits", value)
+                        }
+                        Binding { target: bitsSpin; property: "value"; value: settingsBox.p.bits || 1 }
+                    }
+
+                    // shifter operation
+                    RowLayout
+                    {
+                        visible: settingsBox.k === "SHIFTER"
+                        Text { text: "op"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+                        ComboBox
+                        {
+                            id: opCombo
+                            model: window.shiftOps
+                            focusPolicy: Qt.NoFocus
+                            onActivated: (i) => settingsBox.change("op", window.shiftOps[i])
+                        }
+                        Binding { target: opCombo; property: "currentIndex"; value: Math.max(0, window.shiftOps.indexOf(settingsBox.p.op)) }
+                    }
+
+                    // clock edge: register / flip-flops
+                    RowLayout
+                    {
+                        visible: settingsBox.k === "REGISTER" || settingsBox.isFF
+                        Text { text: "edge"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+                        ComboBox
+                        {
+                            id: edgeCombo
+                            model: ["rising", "falling"]
+                            focusPolicy: Qt.NoFocus
+                            onActivated: (i) => settingsBox.change("falling", i === 1)
+                        }
+                        Binding { target: edgeCombo; property: "currentIndex"; value: settingsBox.p.falling === true ? 1 : 0 }
+                    }
+
+                    // async SET / RESET pins: flip-flops
+                    CheckBox
+                    {
+                        id: srCheck
+                        visible: settingsBox.isFF
+                        text: "SET / RESET pins"
+                        focusPolicy: Qt.NoFocus
+                        palette.windowText: "#c9d1d9"
+                        onToggled: settingsBox.change("setReset", checked)
+                    }
+                    Binding { target: srCheck; property: "checked"; value: settingsBox.p.setReset === true }
+                }
+            }
+
+            // editor: what Done still needs
+            Text
+            {
+                visible: window.editorMode && window.editorHint !== ""
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.topMargin: 46
+                anchors.rightMargin: 18
+                z: 5
+                text: window.editorHint
+                color: "#f85149"
+                font.pixelSize: 12
+            }
+
+            // timed notice (showMessage)
+            Rectangle
+            {
+                visible: window.message !== ""
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 66
+                z: 7
+                width: Math.min(parent.width - 40, messageText.implicitWidth + 24)
+                height: messageText.implicitHeight + 14
+                radius: 4
+                color: "#2b2f38"
+                border.color: "#58a6ff"
+                Text
+                {
+                    id: messageText
+                    anchors.centerIn: parent
+                    width: parent.width - 24
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: window.message
+                    color: "white"
+                }
+                Timer { id: messageTimer; interval: 4500; onTriggered: window.message = "" }
+            }
+
+            Dialog
+            {
+                id: confirmDialog
+                property var yesAction: null
+                property alias text: confirmText.text
+                parent: Overlay.overlay
+                anchors.centerIn: parent
+                modal: true
+                width: 400
+                standardButtons: Dialog.Yes | Dialog.No
+                Label { id: confirmText; width: confirmDialog.availableWidth; wrapMode: Text.WordWrap }
+                onAccepted: if (yesAction) yesAction()
+            }
+
             // controls cheat-sheet (bottom left)
             Text
             {
@@ -2206,9 +3171,48 @@ ApplicationWindow
                     color: window.simStatus === "oscillation" ? "#f85149" : "#c9d1d9"
                 }
 
+                // editor mode: circuit name, Done, Cancel (name is fixed when editing a saved circuit)
+                TextField
+                {
+                    id: nameField
+                    visible: window.editorMode
+                    width: 170
+                    height: 30
+                    placeholderText: "circuit name"
+                    text: window.editName
+                    readOnly: window.editName !== ""
+                    maximumLength: 32
+                    onAccepted: window.finishEditor(text)
+                }
                 Repeater
                 {
-                    model: ["instant", "step", "next", "custom circuit", "undo"]
+                    model: window.editorMode ? ["Done", "Cancel"] : []
+                    delegate: Rectangle
+                    {
+                        readonly property bool ok: modelData !== "Done" || window.editorHint === ""
+                        width: 70
+                        height: 30
+                        radius: 4
+                        color: modelData === "Done" ? (ok ? "#2ea043" : "#3a404c") : "#3a404c"
+                        opacity: ok ? 1.0 : 0.5
+                        Text { anchors.centerIn: parent; text: modelData; color: "white" }
+                        MouseArea
+                        {
+                            anchors.fill: parent
+                            onClicked:
+                            {
+                                if (modelData === "Done")
+                                    window.finishEditor(nameField.text)
+                                else
+                                    window.requestCancel()
+                            }
+                        }
+                    }
+                }
+
+                Repeater
+                {
+                    model: window.editorMode ? ["undo"] : ["instant", "step", "next", "custom circuit", "undo"]
 
                     delegate: Rectangle
                     {

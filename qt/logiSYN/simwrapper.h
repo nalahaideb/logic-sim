@@ -22,9 +22,12 @@ public:
     //building (call clear() first, then nets -> gates -> inputs -> outputs)
     void add_nets(const QList< QString > & wires);
     void add_gates(const std::vector< GateWrapper > & gates);
-    //flip-flops and latches
+    //flip-flops, latches and complex components (adder, mux, shifter, register), see storage_wrapper.h
     void add_storage(const std::vector< StorageWrapper > & elements);
     void add_inputs(const std::vector< InputWrapper > & inputs);
+    //custom circuit: flattens `module` into the simulator (ports in order, nullptr = unconnected)
+    void add_instance(const Module & module, const std::vector< Net * > & inputs,
+                      const std::vector< Net * > & outputs, const std::string & name);
     //(label, net name) pairs; OUTPUT items are probes on a net, not simulator gates
     void add_outputs(const std::vector< std::pair< std::string, std::string > > & outputs);
 

@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 #include "BuiltinGate.h"
+#include "customlibrary.h"
 #include "simwrapper.h"
 
 class SandboxWindow: public QObject
@@ -38,14 +39,33 @@ public slots:
     //canvas layout changed
     void layout_changed_received();
 
+    //custom circuits: Custom palette section (right-click a tile) -> edit / delete
+    void edit_circuit_received(const QString & name);
+    void delete_circuit_received(const QString & name);
+
+    //editor window (Sandbox.qml, editorMode): Done / Cancel / any change (live preview)
+    void editor_done_received(const QString & name, const QVariant & inputs, const QVariant & outputs,
+                              const QVariant & netlist, const QVariant & layout);
+    void editor_cancel_received();
+    void editor_preview();
+
 private:
 
     //send net values, output values, sim time and status back to Sandbox.qml
     void push_state(Simulator::Result result);
 
-    //lazy evaluation, pull netlist from Sandbox.qml,
+    //lazy evaluation, pull netlist from a Sandbox.qml window (sandbox or editor),
     //compute guaranteed values, push them back
-    void run_preview();
+    void run_preview(QQuickWindow * w);
+
+    //custom circuit editor: second Sandbox.qml window in editor mode ("" = new circuit)
+    void open_editor(const QString & name);
+    void close_editor();
+    //library -> Sandbox.qml (setCustomLibrary), notices (showMessage)
+    void push_library(QQuickWindow * w);
+    void show_message(QQuickWindow * w, const QString & text);
+    //CUSTOM entries of a submitted netlist -> Simulator::instantiate
+    void add_custom_parts(const QVariant & gates);
 
     std::optional< BuiltinGate::Type > get_type(const QString & kind) const;
     std::vector< InputWrapper > construct_inputs(const QVariant & inputs) const;
@@ -63,6 +83,9 @@ private:
 
     QQmlApplicationEngine m_engine;
     QPointer< QQuickWindow > m_window;
+    QPointer< QQuickWindow > m_editor;
+    QString editing_;           //name of the circuit open in the editor ("" = new)
+    CustomLibrary library_;
 };
 
 #endif // SANDBOXWINDOW_H
