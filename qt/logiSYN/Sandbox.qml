@@ -1,8 +1,18 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Shapes
+import "geometry.js" as Geometry
+import "parts.js" as Parts
 
+/**
+ * @file Sandbox.qml
+ * @brief The Sandbox window: canvas state and logic (wiring, undo, nets, custom circuits),
+ *        the zoomable board, and the overlays. With @c editorMode it is the custom circuit editor.
+ *
+ * SandboxWindow (C++) loads it, listens to its signals and calls its functions; the names it
+ * relies on are checked by tst_integration's contract test. The sidebar, part symbol, settings
+ * box, zoom bar and toolbar are separate files that reach back through their @c sandbox property.
+ */
 ApplicationWindow
 {
     id: window
@@ -14,7 +24,7 @@ ApplicationWindow
     modality: editorMode ? Qt.ApplicationModal : Qt.NonModal
 
     signal user_submit(var nets, var gates, var inputs, var outputs, string mode)
-    signal custom_circuit()   // placeholder button in the toolbar
+    signal custom_circuit()   // "custom circuit" / "+ new": open the custom circuit editor
     signal layout_changed()   // emitted when wiring or the gate set changes (results go stale)
     signal input_toggled(string name, bool value)   // an INPUT switch was flipped
     signal step_requested()   // "next" button in step mode
@@ -37,7 +47,18 @@ ApplicationWindow
     property int layoutVersion: 0       // bumped by commit(), lets bindings follow canvas edits
     property string message: ""         // timed notice (showMessage)
     // editor: "" when Done may be pressed, else what is missing (re-evaluated on every canvas change)
-    readonly property string editorHint: editorMode ? (layoutVersion, customLibrary, editorProblem(nameField.text)) : ""
+    readonly property string editorHint: editorMode ? (layoutVersion, customLibrary, editorProblem(circuitName)) : ""
+    property string circuitName: editName   // editor: the name field (Toolbar writes it)
+
+    // ------------------------------------------------------------------
+    // Stable handles for the child components and the tests (instead of element ids)
+    // ------------------------------------------------------------------
+    readonly property Item board: world             // the zoomed board; part coordinates live here
+    readonly property Item viewportItem: viewport   // the unscaled canvas area
+    readonly property Flickable boardView: view     // scroll position of the board
+    // the part the settings box edits: a selected part that has settings, else null
+    readonly property var settingsPart: (selected && selected.kind === "gate" && hasSettings(selected.ref.kind))
+                                        ? selected.ref : null
 
     onClosing: (close) =>
     {
@@ -100,7 +121,7 @@ ApplicationWindow
     readonly property color wireUnevaluated: "#a371f7" // preview: value not guaranteed (flip-flop / latch / loop / floating)
     readonly property color selectColor: "#58a6ff" // selection ring / net glow
 
-    // last results from the simulator (set by applySimState, cleared on layout_changed)
+    // last values from C++ (applySimState): the submitted simulation, or the preview after each change
     property var netValues: ({})    // { "a": "1", "n0": "0", ... }
     property string simTime: ""
     property string simStatus: ""
@@ -108,16 +129,24 @@ ApplicationWindow
     // ------------------------------------------------------------------
     // Wire ends: a pin item, a junction object, or null (free end at ax/ay or bx/by)
     // ------------------------------------------------------------------
+    /// True for a junction object (a wire end that joins several wires).
     function isJunction(o)
     {
         return !!o && o.isJunction === true
     }
 
+    /// True for a pin item (any non-null wire end that isn't a junction).
     function isPin(o)
     {
         return !!o && o.isJunction !== true
     }
 
+    /**
+     * @brief Board position of one end of a wire.
+     * @param w A wire.
+     * @param e @c "a" or @c "b".
+     * @return <tt>{ x, y }</tt>: the pin's centre, the junction, or the stored free-end point.
+     */
     function endPos(w, e)
     {
         var o = w[e]
@@ -128,7 +157,10 @@ ApplicationWindow
         return { x: o.cx, y: o.cy }
     }
 
-    // direction a wire leaves this end: +1 right (output pin), -1 left (input pin), 0 any (junction / free)
+    /**
+     * @brief Direction a wire leaves this end: +1 right (output pin), -1 left (input pin),
+     *        0 any (junction / free end). Drives the routing stubs.
+     */
     function endDir(o)
     {
         if (!isPin(o))
@@ -140,6 +172,12 @@ ApplicationWindow
     // Orthogonal routing. routeOf(w) is the single source of a wire's shape:
     // painting, hit-testing and junction placement all use it.
     // ------------------------------------------------------------------
+    /**
+     * @brief The wire's drawn route: an orthogonal polyline <tt>[{ x, y }, ...]</tt> from end @c a to end @c b.
+     *
+     * Routes are computed from the output-like end (geometry.js routePts), so a wire looks the
+     * same whichever way it was drawn. Painting, hit-testing and junction placement all use this.
+     */
     function routeOf(w)
     {
         var A = endPos(w, "a"), B = endPos(w, "b")
@@ -148,113 +186,14 @@ ApplicationWindow
         var gb = isPin(w.b) ? w.b.gate : null
         // route from the "source-like" end: output pins first, directed ends before free ones
         if ((da === 0 && db !== 0) || (da === -1 && db === 1))
-            return simplify(routePts(B, db, gb, A, da, ga).reverse())
-        return simplify(routePts(A, da, ga, B, db, gb))
+            return Geometry.simplify(Geometry.routePts(B, db, gb, A, da, ga, pinStub, detourMargin).reverse())
+        return Geometry.simplify(Geometry.routePts(A, da, ga, B, db, gb, pinStub, detourMargin))
     }
 
-    function routePts(A, da, ga, B, db, gb)
-    {
-        var S = pinStub, M = detourMargin
-        var A1 = da ? { x: A.x + da * S, y: A.y } : A
-        var B1 = db ? { x: B.x + db * S, y: B.y } : B
-        var pts = [A]
-        if (da)
-            pts.push(A1)
-
-        if (da && db)
-        {
-            if (da === 1 && db === -1)
-            {
-                if (B1.x >= A1.x)
-                {
-                    // forward: horizontal - vertical - horizontal
-                    var mx = (A1.x + B1.x) / 2
-                    pts.push({ x: mx, y: A1.y }, { x: mx, y: B1.y })
-                }
-                else
-                {
-                    // feedback (target is behind the source): loop above or below both gates
-                    var top = Math.min(ga.y, gb.y)
-                    var bot = Math.max(ga.y + ga.height, gb.y + gb.height)
-                    var dy = (A.y + B.y) / 2 >= (top + bot) / 2 ? bot + M : top - M
-                    pts.push({ x: A1.x, y: dy }, { x: B1.x, y: dy })
-                }
-            }
-            else
-            {
-                // output -> output or input -> input: meet beyond the outermost stub
-                var X = da === 1 ? Math.max(A1.x, B1.x) : Math.min(A1.x, B1.x)
-                pts.push({ x: X, y: A1.y }, { x: X, y: B1.y })
-            }
-        }
-        else if (da)
-        {
-            if ((B.x - A1.x) * da >= 0)
-                pts.push({ x: B.x, y: A1.y })                   // L: across, then up / down
-            else if (B.y > ga.y - M && B.y < ga.y + ga.height + M)
-            {
-                // the other end sits behind this gate: go around it
-                var dy2 = B.y < ga.y + ga.height / 2 ? ga.y - M : ga.y + ga.height + M
-                pts.push({ x: A1.x, y: dy2 }, { x: B.x, y: dy2 })
-            }
-            else
-                pts.push({ x: A1.x, y: B.y })                   // L: up / down, then back
-        }
-        else
-            pts.push({ x: B.x, y: A.y })
-
-        if (db)
-            pts.push(B1)
-        pts.push(B)
-        return pts
-    }
-
-    // drop repeated points and corners that are not corners (three points on one line)
-    function simplify(pts)
-    {
-        var out = []
-        for (var i = 0; i < pts.length; ++i)
-        {
-            var p = pts[i]
-            if (out.length > 0)
-            {
-                var q = out[out.length - 1]
-                if (Math.abs(p.x - q.x) < 0.5 && Math.abs(p.y - q.y) < 0.5)
-                    continue
-            }
-            if (out.length > 1)
-            {
-                var r = out[out.length - 2], s = out[out.length - 1]
-                if ((Math.abs(r.x - s.x) < 0.5 && Math.abs(s.x - p.x) < 0.5)
-                        || (Math.abs(r.y - s.y) < 0.5 && Math.abs(s.y - p.y) < 0.5))
-                    out.pop()
-            }
-            out.push(p)
-        }
-        return out
-    }
-
-    function strokeRoute(ctx, pts)
-    {
-        ctx.beginPath()
-        ctx.moveTo(pts[0].x, pts[0].y)
-        for (var i = 1; i < pts.length; ++i)
-            ctx.lineTo(pts[i].x, pts[i].y)
-        ctx.stroke()
-    }
-
-    // closest point on segment p-q to (x, y)
-    function segClosest(p, q, x, y)
-    {
-        var dx = q.x - p.x, dy = q.y - p.y
-        var len = dx * dx + dy * dy
-        var t = len > 0 ? ((x - p.x) * dx + (y - p.y) * dy) / len : 0
-        t = Math.max(0, Math.min(1, t))
-        var cx = p.x + t * dx, cy = p.y + t * dy
-        return { x: cx, y: cy, d: Math.sqrt((cx - x) * (cx - x) + (cy - y) * (cy - y)) }
-    }
-
-    // wire whose drawn route passes within 6px of (x, y): { wire, x, y } (x / y = closest point), or null
+    /**
+     * @brief The wire whose drawn route passes within 6 screen px (see tol()) of a board point.
+     * @return <tt>{ wire, x, y }</tt> with the closest point on that route, or null.
+     */
     function wireAt(x, y)
     {
         var best = null
@@ -264,7 +203,7 @@ ApplicationWindow
             var pts = routeOf(wires[i])
             for (var k = 1; k < pts.length; ++k)
             {
-                var c = segClosest(pts[k - 1], pts[k], x, y)
+                var c = Geometry.segClosest(pts[k - 1], pts[k], x, y)
                 if (c.d < bestDist)
                 {
                     best = { wire: wires[i], x: c.x, y: c.y }
@@ -275,6 +214,7 @@ ApplicationWindow
         return best
     }
 
+    /// The junction within @p radius (board units) of (x, y), newest first, or null.
     function junctionAt(x, y, radius)
     {
         for (var i = junctions.length - 1; i >= 0; --i)
@@ -286,6 +226,7 @@ ApplicationWindow
         return null
     }
 
+    /// Every wire with an end on @p o (a pin or a junction).
     function wiresAt(o)
     {
         var out = []
@@ -299,6 +240,11 @@ ApplicationWindow
     // Refresh after any edit: nets, pin colours, selection, repaint.
     // layout = true when the circuit itself changed (C++ recomputes the preview).
     // ------------------------------------------------------------------
+    /**
+     * @brief Refresh after any edit: nets, pin colours, selection, repaint. Every edit ends here.
+     * @param layout True when the circuit itself changed: emits @c layout_changed, so C++ recomputes
+     *               the preview and drops a submitted simulation. False for moves / toggles / selection.
+     */
     function commit(layout)
     {
         layoutVersion++
@@ -311,6 +257,7 @@ ApplicationWindow
             layout_changed()
     }
 
+    /// buildNets() of the current canvas, cached until the next commit().
     function nets()
     {
         if (!netCache)
@@ -322,19 +269,28 @@ ApplicationWindow
     // Zoom / pan. World coordinates never change; only the view does.
     // ------------------------------------------------------------------
 
-    // hit radius in world units that stays at least `px` screen pixels when zoomed out
+    /**
+     * @brief A hit radius in board units that stays at least @p px screen pixels when zoomed out
+     *        (unchanged when zoomed in).
+     */
     function tol(px)
     {
         return px / Math.min(zoom, 1)
     }
 
+    /// Keeps the scroll position inside the board.
     function clampView()
     {
         view.contentX = Math.max(0, Math.min(view.contentWidth - view.width, view.contentX))
         view.contentY = Math.max(0, Math.min(view.contentHeight - view.height, view.contentY))
     }
 
-    // zoom so the world point under viewport pixel (ax, ay) stays put
+    /**
+     * @brief Zooms so the board point under viewport pixel (ax, ay) stays put.
+     * @param z  New zoom, clamped to [minZoom, maxZoom].
+     * @param ax Anchor in viewport pixels; omitted = the centre of the view.
+     * @param ay See @p ax.
+     */
     function setZoom(z, ax, ay)
     {
         z = Math.max(minZoom, Math.min(maxZoom, z))
@@ -351,7 +307,7 @@ ApplicationWindow
         clampView()
     }
 
-    // next / previous preset (dir = +1 / -1)
+    /// Next (@p dir = +1) / previous (-1) zoom preset, around the centre of the view.
     function zoomStep(dir)
     {
         var i
@@ -367,7 +323,7 @@ ApplicationWindow
         }
     }
 
-    // show every gate and junction (never above 100%); empty board -> 100% at the top-left
+    /// Shows every part and junction (never above 100%); an empty board goes to 100% at the top-left.
     function zoomFit()
     {
         var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, i
@@ -404,11 +360,23 @@ ApplicationWindow
         clampView()
     }
 
-    // canvases live outside the zoomed board: map world units to their pixels
+    /**
+     * @brief Prepares a canvas context for drawing in board units.
+     *
+     * The wire canvases live outside the zoomed board (so they stay sharp), so they apply the
+     * scroll offset and zoom themselves.
+     */
     function applyView(ctx)
     {
         ctx.translate(-view.contentX, -view.contentY)
         ctx.scale(zoom, zoom)
+    }
+
+    /// A part moved (drag / undo): its wires and the selection glow follow.
+    function partMoved()
+    {
+        wireLayer.requestPaint()
+        selectionLayer.requestPaint()
     }
 
     function repaintAll()
@@ -427,12 +395,7 @@ ApplicationWindow
         selectionLayer.requestPaint()
     }
 
-    function isSelected(ref)
-    {
-        return selected !== null && selected.ref === ref
-    }
-
-    // drop the selection when the selected thing no longer exists (deleted / undone)
+    /// Drops the selection when the selected thing no longer exists (deleted / undone).
     function validateSelection()
     {
         if (!selected)
@@ -457,6 +420,7 @@ ApplicationWindow
     // ------------------------------------------------------------------
     // Wire handling (called by the canvas background and by every pin)
     // ------------------------------------------------------------------
+    /// Copy of a wire's ends, for restore() (undo of an end being moved).
     function snap(w)
     {
         return { a: w.a, ax: w.ax, ay: w.ay, b: w.b, bx: w.bx, by: w.by }
@@ -468,7 +432,10 @@ ApplicationWindow
         w.b = s.b; w.bx = s.bx; w.by = s.by
     }
 
-    // start a brand new wire (from = pin, junction, or null = starts on empty canvas)
+    /**
+     * @brief Starts a brand new wire whose @c b end follows the mouse.
+     * @param from The fixed @c a end: a pin, a junction, or null (starts on empty canvas at x, y).
+     */
     function beginWire(from, x, y)
     {
         var w = { a: from, ax: x, ay: y, b: null, bx: x, by: y }
@@ -481,7 +448,14 @@ ApplicationWindow
         wireLayer.requestPaint()
     }
 
-    // pick up one end of an existing wire; the end follows the mouse until released
+    /**
+     * @brief Picks up one end of an existing wire; the end follows the mouse until released.
+     *        The previous state is kept so a plain click (or dropping it back) restores it.
+     * @param w   The wire.
+     * @param end @c "a" or @c "b".
+     * @param x   Mouse position (board units).
+     * @param y   See @p x.
+     */
     function grabEnd(w, end, x, y)
     {
         activeWire = w
@@ -495,9 +469,14 @@ ApplicationWindow
         commit(false)
     }
 
-    // left press on the canvas background, in priority order:
-    //   free wire end -> pick it up;  junction -> move it (Shift: new wire from it);
-    //   wire body -> wait (click selects, drag branches);  empty -> new wire
+    /**
+     * @brief Left press on the canvas background (board units), in priority order:
+     *
+     * 1. a free wire end: pick it up (grabEnd());
+     * 2. a junction: move it, or with Shift draw a new wire from it;
+     * 3. a wire body: wait; a click selects the wire, a drag branches it (dragCanvas());
+     * 4. empty canvas: start a new wire (a click without dragging deselects instead).
+     */
     function pressCanvas(x, y, shift)
     {
         var ends = ["a", "b"]
@@ -548,6 +527,10 @@ ApplicationWindow
         beginWire(null, x, y)
     }
 
+    /**
+     * @brief Mouse moved with the left button down: drags the active wire end or junction, or turns
+     *        a press on a wire body into a junction plus a new branch (never on a pin).
+     */
     function dragCanvas(x, y)
     {
         if (activeWire)
@@ -574,6 +557,10 @@ ApplicationWindow
         }
     }
 
+    /**
+     * @brief Left release: finishes a wire, drops a junction (onto a pin / junction = connect,
+     *        elsewhere = move), or selects the clicked wire.
+     */
     function releaseCanvas(x, y)
     {
         if (activeWire)
@@ -607,7 +594,7 @@ ApplicationWindow
         }
     }
 
-    // right press on the canvas background: delete the junction or wire under the cursor
+    /// Right press on the canvas background: deletes the junction or wire under the cursor.
     function rightClickCanvas(x, y)
     {
         if (activeWire || dragJunction)
@@ -623,8 +610,10 @@ ApplicationWindow
             deleteWires([hit.wire])
     }
 
-    // press on a pin: grab the newest wire end attached to it, otherwise draw a new wire.
-    // Holding Shift always draws a new wire (for several wires from one pin).
+    /**
+     * @brief Press on a pin: grabs the newest wire end attached to it, otherwise draws a new wire.
+     * @param forceNew Shift held: always a new wire (for several wires from one pin).
+     */
     function pressPin(pin, x, y, forceNew)
     {
         if (!forceNew)
@@ -638,6 +627,7 @@ ApplicationWindow
         beginWire(pin, x, y)
     }
 
+    /// Moves the active wire end (and the snap ring on the pin it would connect to).
     function dragWire(x, y)
     {
         if (!activeWire)
@@ -648,6 +638,16 @@ ApplicationWindow
         wireLayer.requestPaint()
     }
 
+    /**
+     * @brief Releases the active wire end at (x, y).
+     *
+     * - Dropped on a pin or junction: connects there.
+     * - Plain click, or dropped on its own other end: cancelled. A grabbed end goes back, a new
+     *   wire disappears, a fresh junction split is undone; the click selects instead.
+     * - Anywhere else: stays as a free (red) end.
+     *
+     * Every completed change is one undo step.
+     */
     function finishWire(x, y)
     {
         var w = activeWire
@@ -710,7 +710,11 @@ ApplicationWindow
         commit(true)
     }
 
-    // replace wire w by two wires meeting at a new junction at (x, y); returns { junction, wire, revert }
+    /**
+     * @brief Replaces wire @p w by two wires meeting at a new junction at (x, y).
+     * @return <tt>{ junction, wire, revert }</tt>: the junction, the original wire, and a function
+     *         that puts the original wire back.
+     */
     function splitWire(w, x, y)
     {
         var j = { isJunction: true, id: nextJunctionId++, x: x, y: y }
@@ -739,24 +743,29 @@ ApplicationWindow
     readonly property var simpleKinds: ["AND", "NAND", "OR", "NOR", "XOR", "XNOR", "NOT", "BUF"]
     readonly property var complexKinds: ["ADDER", "MUX", "SHIFTER", "REGISTER", "DFF", "TFF", "JKFF", "SRFF", "LATCH"]
     readonly property var shiftOps: ["SLL", "SRL", "SRA", "ROL", "ROR"]
-    readonly property int maxPins: 32     // pin pool per placed part (see the pins Repeater)
+    readonly property int maxPins: 32     // pin pool of parts whose pins can change (see the pins Repeater)
 
+    /**
+     * @brief Default settings of a kind (parts.js).
+     *
+     * The catalogue lives in parts.js; partSpec() below reads customLibrary here, so bindings
+     * on it follow library changes.
+     */
     function defaultParams(kind)
     {
-        switch (kind)
-        {
-        case "ADDER":    return { size: 1 }
-        case "MUX":      return { width: 2, bits: 1 }
-        case "SHIFTER":  return { op: "SLL", size: 4 }
-        case "REGISTER": return { size: 4, falling: false }
-        case "CUSTOM":   return { name: "" }
-        case "DFF": case "TFF": case "JKFF": case "SRFF":
-            return { falling: false, setReset: false }
-        default:         return {}
-        }
+        return Parts.defaultParams(kind)
     }
 
-    // does this kind have anything for the settings box to show?
+    /**
+     * @brief Pins, title and size of a part (parts.js partSpec with the custom library).
+     * @return <tt>{ ins, outs, title, box, width, height, params }</tt>; pins in the core's pin order.
+     */
+    function partSpec(kind, params)
+    {
+        return Parts.partSpec(kind, params, customLibrary)
+    }
+
+    /// Does this kind have anything for the settings box to show? (INPUT / OUTPUT: the port name, editor only.)
     function hasSettings(kind)
     {
         if (kind === "CUSTOM")
@@ -766,95 +775,7 @@ ApplicationWindow
         return Object.keys(defaultParams(kind)).length > 0
     }
 
-    // smallest k with 2^k >= n (select / shift-amount lines, as in Mux.h / Shifter.h)
-    function selectBits(n)
-    {
-        var k = 0
-        while ((1 << k) < n)
-            ++k
-        return k
-    }
-
-    function numbered(prefix, n)
-    {
-        var a = []
-        for (var i = 0; i < n; ++i)
-            a.push(prefix + i)
-        return a
-    }
-
-    function partSpec(kind, params)
-    {
-        var p = Object.assign(defaultParams(kind), params || {})
-        var ins, outs, title
-        switch (kind)
-        {
-        case "INPUT":
-            return { ins: [], outs: ["Y"], title: "", box: false, terminal: true, width: 60, height: 36, params: p }
-        case "OUTPUT":
-            return { ins: ["A"], outs: [], title: "", box: false, terminal: true, width: 60, height: 36, params: p }
-        case "NOT": case "BUF":
-            return { ins: ["A"], outs: ["Y"], title: kind, box: false, width: 80, height: 50, params: p }
-        case "AND": case "NAND": case "OR": case "NOR": case "XOR": case "XNOR":
-            return { ins: ["A", "B"], outs: ["Y"], title: kind, box: false, width: 80, height: 50, params: p }
-        case "ADDER":       // {A0..An-1, B0..Bn-1, CIN} -> {S0..Sn-1, COUT}
-            ins = numbered("A", p.size).concat(numbered("B", p.size), ["CIN"])
-            outs = numbered("S", p.size).concat(["COUT"])
-            title = "ADDER " + p.size + "b"
-            break
-        case "MUX":         // {D0[..], D1[..], ..., S0..Sk-1} -> {Y0..Yb-1}
-            ins = []
-            for (var i = 0; i < p.width; ++i)
-            {
-                if (p.bits === 1)
-                    ins.push("D" + i)
-                else
-                    for (var b = 0; b < p.bits; ++b)
-                        ins.push("D" + i + "." + b)
-            }
-            ins = ins.concat(numbered("S", selectBits(p.width)))
-            outs = p.bits === 1 ? ["Y"] : numbered("Y", p.bits)
-            title = "MUX " + p.width + ":1"
-            break
-        case "SHIFTER":     // {D0..Dn-1, S0..Sk-1} -> {Y0..Yn-1}
-            ins = numbered("D", p.size).concat(numbered("S", selectBits(p.size)))
-            outs = numbered("Y", p.size)
-            title = p.op + " " + p.size + "b"
-            break
-        case "REGISTER":    // {D0..Dn-1, CLK, EN, RESET, OE} -> {Q0..Qn-1}
-            ins = numbered("D", p.size).concat(["CLK", "EN", "RESET", "OE"])
-            outs = numbered("Q", p.size)
-            title = "REG " + p.size + "b"
-            break
-        case "DFF": case "TFF": case "JKFF": case "SRFF":   // {data.., CLK, SET, RESET} -> {Q, QN}
-            ins = (kind === "DFF" ? ["D"] : kind === "TFF" ? ["T"] : kind === "JKFF" ? ["J", "K"] : ["S", "R"])
-                  .concat(["CLK"], p.setReset ? ["SET", "RESET"] : [])
-            outs = ["Q", "Q̅"]
-            title = kind === "DFF" ? "D FF" : kind === "TFF" ? "T FF" : kind === "JKFF" ? "JK FF" : "SR FF"
-            break
-        case "CUSTOM":      // ports of the saved circuit, in pin order (see customLibrary)
-            var def = customLibrary[p.name]
-            ins = def ? def.inputs.slice() : []
-            outs = def ? def.outputs.slice() : []
-            title = p.name !== "" ? p.name : "?"
-            break
-        case "LATCH":       // {D, EN} -> {Q, QN}
-            ins = ["D", "EN"]
-            outs = ["Q", "Q̅"]
-            title = "LATCH"
-            break
-        default:
-            return { ins: [], outs: [], title: kind, box: true, width: 100, height: 70, params: p }
-        }
-
-        // box size: room for every pin (20px apart) and for both label columns plus the title
-        var longest = function(a) { var m = 0; for (var j = 0; j < a.length; ++j) m = Math.max(m, a[j].length); return m }
-        var height = Math.max(70, 20 * (Math.max(ins.length, outs.length) + 1))
-        var width = Math.max(100, 24 + 7 * longest(ins) + 7 * longest(outs) + 8 * title.length + 20)
-        return { ins: ins, outs: outs, title: title, box: true,
-                 width: Math.ceil(width / 10) * 10, height: Math.ceil(height / 10) * 10, params: p }
-    }
-
+    /// The active pin of part @p g called @p label ("B0", "COUT", ...), or null.
     function pinByLabel(g, label)
     {
         for (var j = 0; j < g.inCount + g.outCount; ++j)
@@ -866,9 +787,13 @@ ApplicationWindow
         return null
     }
 
-    // change a part's settings. Pin objects are never recreated (fixed pool), and every wire end
-    // on the part follows its pin LABEL: B0 stays on B0 even when the pin moves. Ends whose label
-    // no longer exists come loose where the pin was. Undo re-applies the old settings the same way.
+    /**
+     * @brief Changes a part's settings (one undo step).
+     *
+     * Pin objects are never recreated (fixed pool), and every wire end on the part follows its
+     * pin @e label: B0 stays on B0 even when the pin moves. Ends whose label no longer exists
+     * come loose where the pin was. Undo re-applies the old settings the same way.
+     */
     function setParams(g, params)
     {
         if (activeWire || dragJunction)
@@ -888,6 +813,10 @@ ApplicationWindow
         commit(true)
     }
 
+    /**
+     * @brief setParams() worker: sets @p params and re-points the recorded wire ends by label.
+     * @param recs Wire ends recorded before the change: <tt>[{ wire, end, label, x, y }]</tt>.
+     */
     function applyParams(g, params, recs)
     {
         g.params = params
@@ -905,7 +834,7 @@ ApplicationWindow
         }
     }
 
-    // a pin is "connected" when its net reaches at least one other pin
+    /// Recolours pins: a pin is "connected" when its net reaches at least one other pin.
     function refreshPins()
     {
         var n = nets()
@@ -920,6 +849,7 @@ ApplicationWindow
         }
     }
 
+    /// The active pin nearest to (x, y) within tol(14), or null.
     function pinAt(x, y)
     {
         var best = null
@@ -943,13 +873,20 @@ ApplicationWindow
         return best
     }
 
+    /// Snaps a part's position to the grid and keeps it on the board.
     function snapToGrid(g)
     {
         g.x = Math.max(0, Math.min(world.width - g.width, Math.round(g.x / gridSize) * gridSize))
         g.y = Math.max(0, Math.min(world.height - g.height, Math.round(g.y / gridSize) * gridSize))
     }
 
-    // called when a tile dragged from the palette is released
+    /**
+     * @brief Places a part dragged from the palette (or created by createPart()).
+     *
+     * Uses the part's centre; released outside the visible canvas, the part is destroyed instead.
+     * Otherwise it is moved onto the board, snapped, labelled (INPUT / OUTPUT), selected, and
+     * the placement becomes one undo step.
+     */
     function dropGate(g)
     {
         // the ghost is scaled about its centre, so the centre is the point to map
@@ -984,8 +921,10 @@ ApplicationWindow
         commit(true)
     }
 
-    // next free INPUT ("A", "B", ..., "I26") / OUTPUT ("Y0", ...) label, skipping labels in use
-    // (ports can be renamed in the editor, and loaded layouts bring their own labels)
+    /**
+     * @brief Next free INPUT ("A", "B", ..., "I26") / OUTPUT ("Y0", ...) label, skipping labels in use
+     *        (ports can be renamed in the editor, and loaded layouts bring their own labels).
+     */
     function nextLabel(kind)
     {
         var used = {}
@@ -1006,7 +945,7 @@ ApplicationWindow
         }
     }
 
-    // permanent removal (undo of a placement)
+    /// Permanently removes a part (undo of a placement); wire ends still on it come loose.
     function removeGate(g)
     {
         // free any wire end still attached to it (normally none, undo runs newest-first)
@@ -1032,7 +971,12 @@ ApplicationWindow
     // Delete (right-click / Delete key). Everything goes through undo.
     // ------------------------------------------------------------------
 
-    // hide the gate; its wires stay with loose (red) ends where the pins were
+    /**
+     * @brief Deletes a part (one undo step); its wires stay, with loose (red) ends where the pins were.
+     *
+     * Soft delete: the part is hidden and kept in @c graveyard, so undo can bring it back with
+     * every wire re-attached. clearAll() destroys the graveyard.
+     */
     function deleteGate(g)
     {
         if (activeWire || dragJunction)
@@ -1071,7 +1015,10 @@ ApplicationWindow
         commit(true)
     }
 
-    // take wires out of the list; returns a function that puts them back where they were
+    /**
+     * @brief Takes wires out of the canvas.
+     * @return A function that puts them back where they were (for an undo closure).
+     */
     function removeWires(list)
     {
         var recs = []
@@ -1087,6 +1034,7 @@ ApplicationWindow
         }
     }
 
+    /// Deletes wires (one undo step); junctions they leave as dead ends are tidied (tidyJunctions()).
     function deleteWires(list)
     {
         if (activeWire || dragJunction || list.length === 0)
@@ -1097,9 +1045,12 @@ ApplicationWindow
         commit(true)
     }
 
-    // after wires were removed: a junction they touched that is left with one wire turns back
-    // into that wire's free end (pick-up-able, red handle); one left with none is removed.
-    // Returns a function that undoes this.
+    /**
+     * @brief After wires were removed: a junction they touched that is left with one wire turns
+     *        back into that wire's free end (pick-up-able, red handle); one left with none is removed.
+     * @param removed The wires that were removed.
+     * @return A function that undoes this.
+     */
     function tidyJunctions(removed)
     {
         var touched = []
@@ -1149,8 +1100,12 @@ ApplicationWindow
         }
     }
 
-    // junction j was dropped on a pin or another junction: its wires now end there instead.
-    // (ox, oy) = where j was before the drag, for undo.
+    /**
+     * @brief Junction @p j was dropped on a pin or another junction: its wires now end there
+     *        instead (one undo step). Wires that would loop onto @p target itself are removed.
+     * @param ox Where @p j was before the drag, for undo.
+     * @param oy See @p ox.
+     */
     function mergeJunctionInto(j, target, ox, oy)
     {
         var att = wiresAt(j)
@@ -1189,7 +1144,7 @@ ApplicationWindow
         commit(true)
     }
 
-    // drop target for a dragged junction at its current position (never itself)
+    /// Drop target for a dragged junction at its current position: a pin, another junction, or null.
     function junctionDropTarget(j)
     {
         var p = pinAt(j.x, j.y)
@@ -1205,7 +1160,10 @@ ApplicationWindow
         return null
     }
 
-    // a junction joining exactly two wires merges them back into one; otherwise its wires go too
+    /**
+     * @brief Deletes a junction (one undo step). A junction joining exactly two wires merges them
+     *        back into one; otherwise its wires go too.
+     */
     function deleteJunction(j)
     {
         if (activeWire || dragJunction)
@@ -1245,7 +1203,7 @@ ApplicationWindow
         commit(true)
     }
 
-    // right-click on a pin: delete every wire attached to it
+    /// Right-click on a pin: deletes every wire attached to it.
     function deletePinWires(pin)
     {
         deleteWires(wiresAt(pin))
@@ -1270,13 +1228,19 @@ ApplicationWindow
     // Undo / clear
     // ------------------------------------------------------------------
 
-    // revert() undoes the action; layout = false when the circuit itself did not change (move / toggle)
+    /**
+     * @brief Records an undo step.
+     * @param revert Function that undoes the action.
+     * @param layout False when the circuit itself did not change (move / toggle), so undoing it
+     *               does not invalidate a submitted simulation; default true.
+     */
     function pushUndo(revert, layout)
     {
         undoStack.push({ revert: revert, layout: layout !== false })
         undoDepth = undoStack.length
     }
 
+    /// Undoes the newest step (not while a wire or junction is being dragged).
     function undo()
     {
         if (activeWire || dragJunction || undoStack.length === 0)
@@ -1287,7 +1251,7 @@ ApplicationWindow
         commit(a.layout)
     }
 
-    // back to the state the window had at launch
+    /// Back to the state the window had at launch: empty canvas, no undo, 100% zoom.
     function clearAll()
     {
         activeWire = null
@@ -1318,23 +1282,36 @@ ApplicationWindow
     }
 
     // ------------------------------------------------------------------
-    // Netlist extraction. SimWrapper calls these three (see notes):
-    //   getNets()   -> ["a", "b", "n0", ...]
-    //   getInputs() -> [{ name: "A", net: "a", value: true }, ...]
-    //   getGates()  -> [{ type: "NAND", inputs: ["a","b"], outputs: ["n0"] }, ...]
-    //   getOutputs()-> [{ name: "Y0", net: "n0" }, ...]
+    // Netlist extraction. C++ pulls everything at once through getNetlist():
+    //   nets    ["a", "b", "n0", ...]
+    //   gates   [{ type: "NAND", inputs: ["a","b"], outputs: ["n0"], params: {...} }, ...]
+    //           (CUSTOM parts also carry pins: { portName: net })
+    //   inputs  [{ name: "A", net: "a", value: true }, ...]
+    //   outputs [{ name: "Y0", net: "n0" }, ...]
+    // Each getter takes an optional buildNets() result so getNetlist() computes the nets once.
     // Junctions only join nets here; they never reach C++.
     // ------------------------------------------------------------------
+    /// Stable union-find key of a pin: gate id + "i"/"o" + side index.
     function pinKey(pin)
     {
         return pin.gate.gateId + (pin.isOutput ? "o" + (pin.pinIndex - pin.gate.inCount) : "i" + pin.pinIndex)
     }
 
+    /// Union-find key of a wire end: pinKey() for a pin, "j" + id for a junction.
     function endKey(o)
     {
         return o.isJunction === true ? "j" + o.id : pinKey(o)
     }
 
+    /**
+     * @brief Works out the nets: which pins (and junctions) are wired together (union-find).
+     *
+     * Naming: a net driven by an INPUT is named after it ("A" -> "a"); every other net, including
+     * unconnected pins, gets "n0", "n1", ... in part / pin order.
+     *
+     * @return <tt>{ all: [net names], of(end) -> name, root(end) -> key, pinCount(end) -> pins on the net }</tt>;
+     *         @c end is a pin or a junction. Pass it to the get* functions to reuse it.
+     */
     function buildNets()
     {
         var uf = {}
@@ -1417,14 +1394,16 @@ ApplicationWindow
         }
     }
 
-    function getNets()
+    /// Net names (see buildNets()); pass a buildNets() result to avoid recomputing it.
+    function getNets(nets)
     {
-        return buildNets().all
+        return (nets || buildNets()).all
     }
 
-    function getInputs()
+    /// INPUT items: <tt>[{ name, net, value }]</tt>.
+    function getInputs(nets)
     {
-        var nets = buildNets()
+        nets = nets || buildNets()
         var out = []
         for (var i = 0; i < gates.length; ++i)
         {
@@ -1435,9 +1414,13 @@ ApplicationWindow
         return out
     }
 
-    function getGates()
+    /**
+     * @brief Every part except INPUT / OUTPUT: <tt>[{ type, inputs, outputs, params }]</tt>, pins as
+     *        net names in the core's pin order. CUSTOM parts also carry <tt>pins: { portName: net }</tt>.
+     */
+    function getGates(nets)
     {
-        var nets = buildNets()
+        nets = nets || buildNets()
         var out = []
         for (var i = 0; i < gates.length; ++i)
         {
@@ -1465,9 +1448,10 @@ ApplicationWindow
         return out
     }
 
-    function getOutputs()
+    /// OUTPUT items: <tt>[{ name, net }]</tt>.
+    function getOutputs(nets)
     {
-        var nets = buildNets()
+        nets = nets || buildNets()
         var out = []
         for (var i = 0; i < gates.length; ++i)
         {
@@ -1478,8 +1462,10 @@ ApplicationWindow
         return out
     }
 
-    // C++ -> QML: show simulation results on the OUTPUT items.
-    // values = { "Y0": "1", "Y1": "0", "Y2": "?" ... }  (any string is displayed; only "1" lights the lamp)
+    /**
+     * @brief C++ -> QML: shows simulation results on the OUTPUT items.
+     * @param values <tt>{ "Y0": "1", "Y1": "0", "Y2": "?" ... }</tt>; any string is displayed, only "1" lights the lamp.
+     */
     function setOutputs(values)
     {
         for (var i = 0; i < gates.length; ++i)
@@ -1489,9 +1475,13 @@ ApplicationWindow
         }
     }
 
-    // C++ -> QML: one call per simulator update.
-    // nets = { netName: "0"/"1"/"X"/"Z" }, outputs = { "Y0": "1", ... }, time = sim ticks,
-    // status = "running" / "idle" / "oscillation"
+    /**
+     * @brief C++ -> QML: one call per simulator or preview update.
+     * @param nets    <tt>{ netName: "0" / "1" / "X" / "Z" / "?" }</tt> (wire colours).
+     * @param outputs <tt>{ "Y0": "1", ... }</tt> (OUTPUT lamps).
+     * @param time    Simulation ticks (empty for the preview).
+     * @param status  @c "running", @c "idle", @c "oscillation" or @c "preview".
+     */
     function applySimState(nets, outputs, time, status)
     {
         netValues = nets
@@ -1501,14 +1491,20 @@ ApplicationWindow
         wireLayer.requestPaint()
     }
 
-    // C++ (SandboxWindow::run_preview) pulls the whole canvas through this on every change
-    // and answers with applySimState(..., status "preview"); "?" values are unevaluated.
+    /**
+     * @brief The whole canvas for C++, nets computed once.
+     *
+     * SandboxWindow::run_preview pulls this on every change and answers with
+     * applySimState(..., "preview"); the submit button sends the same data with user_submit.
+     * @return <tt>{ nets, gates, inputs, outputs }</tt> (see the get* functions).
+     */
     function getNetlist()
     {
-        return { nets: getNets(), gates: getGates(), inputs: getInputs(), outputs: getOutputs() }
+        var nets = buildNets()
+        return { nets: getNets(nets), gates: getGates(nets), inputs: getInputs(nets), outputs: getOutputs(nets) }
     }
 
-    // colour of a net (wire or junction) given one of its attached ends
+    /// Colour of a net (wire or junction) given one of its attached ends: red if it reaches fewer than two pins, else by value.
     function netColor(n, end)
     {
         if (!end || n.pinCount(end) < 2)
@@ -1525,8 +1521,14 @@ ApplicationWindow
     // Custom circuits: library, names, ports, editor Done / Cancel
     // ------------------------------------------------------------------
 
-    // C++ -> QML: the saved circuits. Placed custom parts keep their wires by port name; ends on
-    // ports that no longer exist come loose (same rule as setParams).
+    /**
+     * @brief C++ -> QML: the saved custom circuits.
+     *
+     * Placed custom parts keep their wires by port name; ends on ports that no longer exist come
+     * loose (same rule as setParams()). Not an undo step: the change came from the editor.
+     * @param lib <tt>{ name: { inputs: [ports], outputs: [ports], deps: [names] } }</tt>.
+     * @param dir Folder of the circuit files (Custom section tooltip); optional.
+     */
     function setCustomLibrary(lib, dir)
     {
         var recs = []
@@ -1556,14 +1558,14 @@ ApplicationWindow
         commit(true)
     }
 
-    // C++ -> QML: short notice at the bottom of the canvas
+    /// C++ -> QML: short notice at the bottom of the canvas (a few seconds).
     function showMessage(text)
     {
         message = text
         messageTimer.restart()
     }
 
-    // does custom circuit `a` contain `b` (directly or through other circuits)?
+    /// Does custom circuit @p a contain @p b, directly or through other circuits?
     function circuitContains(a, b)
     {
         var todo = [a], seen = {}
@@ -1584,7 +1586,12 @@ ApplicationWindow
         return false
     }
 
-    // tiles of one palette section: [{ kind, params, label }]
+    /**
+     * @brief Tiles of one palette section.
+     * @param id @c "simple", @c "complex", @c "custom" or @c "io".
+     * @return <tt>[{ kind, params, label }]</tt>. In the editor, Custom leaves out the circuit being
+     *         edited and anything containing it (no loops).
+     */
     function sectionTiles(id)
     {
         var kinds = id === "simple" ? simpleKinds : id === "complex" ? complexKinds
@@ -1606,7 +1613,7 @@ ApplicationWindow
         return out
     }
 
-    // placed copies of a custom circuit, including deleted ones undo could bring back
+    /// Placed copies of a custom circuit, including deleted ones undo could bring back.
     function placedCount(name)
     {
         var n = 0, all = gates.concat(graveyard)
@@ -1616,6 +1623,10 @@ ApplicationWindow
         return n
     }
 
+    /**
+     * @brief Custom tile menu -> Delete...: refuses while copies are placed, otherwise asks for
+     *        confirmation and then emits @c delete_circuit (C++ also checks other circuits).
+     */
     function requestDelete(name)
     {
         var n = placedCount(name)
@@ -1634,7 +1645,10 @@ ApplicationWindow
         "sll", "srl", "sra", "rol", "ror", "input", "output", "custom", "clock", "module"
     ]
 
-    // "" if `name` is fine for the circuit being edited, else why not (C++ checks again on save)
+    /**
+     * @brief Checks a circuit name for the editor's live hint (C++ checks again on save).
+     * @return An empty string if @p name is fine, else why not.
+     */
     function nameProblem(name)
     {
         if (name === "")
@@ -1652,7 +1666,13 @@ ApplicationWindow
         return ""
     }
 
-    // "" if INPUT / OUTPUT item g may be called `name`
+    /**
+     * @brief Checks a port name for INPUT / OUTPUT item @p g (editor).
+     *
+     * Must be a short identifier, must not look like an automatic net name ("n0"), and must be
+     * unique ignoring case (INPUT nets are named after the lower-cased label).
+     * @return An empty string if allowed, else why not.
+     */
     function portNameProblem(name, g)
     {
         if (!/^[A-Za-z][A-Za-z0-9_]{0,15}$/.test(name))
@@ -1665,6 +1685,7 @@ ApplicationWindow
         return ""
     }
 
+    /// Renames an INPUT / OUTPUT port (one undo step), or shows why the name isn't allowed.
     function renamePort(g, name)
     {
         if (name === g.label)
@@ -1681,7 +1702,11 @@ ApplicationWindow
         commit(true)
     }
 
-    // ports of the circuit being edited, top to bottom (then left to right): [{ name, net }]
+    /**
+     * @brief Ports of the circuit being edited, in pin order: top to bottom, then left to right.
+     * @param kind @c "INPUT" or @c "OUTPUT".
+     * @return <tt>[{ name, net }]</tt>.
+     */
     function portsOf(kind)
     {
         var nets = buildNets()
@@ -1690,7 +1715,10 @@ ApplicationWindow
         return items.map(function(g) { return { name: g.label, net: nets.of(g.pinRepeater.itemAt(0)) } })
     }
 
-    // "" when Done may be pressed, else what is missing
+    /**
+     * @brief What still stops Done in the editor (name, at least one INPUT and OUTPUT, unique ports, pin limit).
+     * @return An empty string when Done may be pressed, else the first problem.
+     */
     function editorProblem(name)
     {
         var problem = nameProblem(name)
@@ -1714,6 +1742,7 @@ ApplicationWindow
         return ""
     }
 
+    /// Editor Done: emits @c editor_done (name, ports, netlist, layout) if editorProblem() allows it.
     function finishEditor(name)
     {
         if (editorProblem(name) !== "")
@@ -1721,6 +1750,7 @@ ApplicationWindow
         editor_done(name, portsOf("INPUT"), portsOf("OUTPUT"), getNetlist(), exportLayout())
     }
 
+    /// Editor Cancel / window close: asks first if anything changed, then emits @c editor_cancel.
     function requestCancel()
     {
         if (undoDepth > 0)
@@ -1729,7 +1759,10 @@ ApplicationWindow
             editor_cancel()
     }
 
-    // yes / no dialog; fn runs on Yes
+    /**
+     * @brief Yes / no dialog.
+     * @param fn Runs on Yes.
+     */
     function confirm(title, text, fn)
     {
         confirmDialog.title = title
@@ -1738,11 +1771,27 @@ ApplicationWindow
         confirmDialog.open()
     }
 
+    // the yes / no dialog from outside (tests, future keyboard handling)
+    readonly property bool confirmOpen: confirmDialog.opened || confirmDialog.visible
+    /// Answers the open yes / no dialog from code (tests, future keyboard handling).
+    function answerConfirm(yes)
+    {
+        if (yes)
+            confirmDialog.accept()
+        else
+            confirmDialog.reject()
+    }
+
     // ------------------------------------------------------------------
     // Canvas <-> plain data (custom circuit files keep this to reopen them in the editor)
     //   { gates: [{ kind, params, x, y, label, value }], junctions: [{ id, x, y }],
     //     wires: [{ a, b }] }  with each end { gate: index, pin: label } | { junction: id } | { x, y }
     // ------------------------------------------------------------------
+    /**
+     * @brief The canvas as plain data (custom circuit files keep this to reopen them in the editor).
+     * @return <tt>{ gates: [{ kind, params, x, y, label, value }], junctions: [{ id, x, y }], wires: [{ a, b }] }</tt>,
+     *         each wire end being <tt>{ gate: index, pin: label }</tt>, <tt>{ junction: id }</tt> or <tt>{ x, y }</tt>.
+     */
     function exportLayout()
     {
         function endRef(w, e)
@@ -1767,6 +1816,10 @@ ApplicationWindow
         return out
     }
 
+    /**
+     * @brief Replaces the canvas with an exportLayout() result (C++ uses it to open a saved circuit).
+     *        Pins are found by label; ends whose pin no longer exists become free ends. Starts with no undo history.
+     */
     function importLayout(obj)
     {
         clearAll()
@@ -1776,7 +1829,7 @@ ApplicationWindow
         for (var i = 0; i < obj.gates.length; ++i)
         {
             var e = obj.gates[i]
-            var g = gateComp.createObject(world, { kind: e.kind, params: e.params || ({}) })
+            var g = createPart(e.kind, e.params || ({}), world)
             g.x = e.x
             g.y = e.y
             g.z = 2
@@ -1816,7 +1869,33 @@ ApplicationWindow
         commit(true)
     }
 
-    // toolbar buttons (top right of the canvas)
+    /**
+     * @brief Creates a part item (palette icon, drag ghost, loaded layout, tests); it is not placed
+     *        until dropGate().
+     * @param kind       Part kind ("AND", "ADDER", "CUSTOM", ...).
+     * @param params     Settings; default: defaultParams(kind).
+     * @param parentItem Visual parent.
+     * @param extra      More initial properties (preview, z, scale, ...); optional.
+     */
+    function createPart(kind, params, parentItem, extra)
+    {
+        var props = { kind: kind, params: params || defaultParams(kind) }
+        for (var key in extra || {})
+            props[key] = extra[key]
+        return gateComp.createObject(parentItem, props)
+    }
+
+    /// Settings box: changes one setting of @p part (one undo step through setParams()).
+    function changeParam(part, key, value)
+    {
+        if (!part || part.spec.params[key] === value)
+            return
+        var np = Object.assign({}, part.spec.params)
+        np[key] = value
+        setParams(part, np)
+    }
+
+    /// Toolbar buttons (top right of the canvas), by their label.
     function toolbarClick(name)
     {
         if (name === "instant" || name === "step")
@@ -1865,721 +1944,23 @@ ApplicationWindow
     Shortcut { sequence: "Shift+Down"; onActivated: window.panBy(0, 200) }
 
     // ------------------------------------------------------------------
-    // One component for every placeable item (see partSpec for the catalogue)
+    // One component for every placeable item (Part.qml; see partSpec for the catalogue).
+    // createPart() is the only place that instantiates it.
     // ------------------------------------------------------------------
     Component
     {
         id: gateComp
-
-        Item
-        {
-            id: g
-            property string kind: "AND"
-            property var params: ({})        // per-part settings, see defaultParams() / setParams()
-            property bool preview: false     // true for the icons in the palette
-            property bool value: false       // INPUT only: the switch position
-            property string level: "?"       // OUTPUT only: "0", "1", "X"... set by window.setOutputs()
-            property string label: ""        // INPUT / OUTPUT only
-            property int gateId: -1
-            readonly property var spec: window.partSpec(kind, params)
-            readonly property bool isTerminal: spec.terminal === true
-            readonly property bool isBox: spec.box === true      // complex parts: labelled box
-            readonly property int inCount: spec.ins.length
-            readonly property int outCount: spec.outs.length
-            readonly property bool lit: !preview && (kind === "INPUT" ? value : level === "1")
-            readonly property string caption: preview ? (kind === "INPUT" ? "IN" : "OUT")
-                                                      : label + " = " + (kind === "INPUT" ? (value ? "1" : "0") : level)
-            property alias pinRepeater: pins
-
-            width: spec.width
-            height: spec.height
-
-            // y of pin `i` of `n` on one side (shared by the pins and the box labels)
-            function pinY(i, n)
-            {
-                if (isBox)
-                    return (i + 1) * height / (n + 1)
-                return n === 1 ? height / 2 : (i === 0 ? height * 0.3 : height * 0.7)
-            }
-
-            onKindChanged: art.requestPaint()
-            onXChanged: { wireLayer.requestPaint(); selectionLayer.requestPaint() }
-            onYChanged: { wireLayer.requestPaint(); selectionLayer.requestPaint() }
-
-            // complex part symbol: labelled box, one label per pin
-            Rectangle
-            {
-                anchors.fill: parent
-                visible: g.isBox
-                radius: 3
-                color: "#3b4252"
-                border.color: "#e6edf3"
-                border.width: 2
-
-                // input labels (CLK gets the edge-triggered triangle, with a bubble for falling edge)
-                Repeater
-                {
-                    model: g.isBox ? g.spec.ins : []
-                    delegate: Item
-                    {
-                        readonly property bool isClock: modelData === "CLK"
-                        x: 0
-                        y: g.pinY(index, g.inCount) - 8
-                        width: g.width / 2
-                        height: 16
-
-                        Text
-                        {
-                            visible: !parent.isClock
-                            x: 12
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: modelData
-                            color: "#c9d1d9"
-                            font.pixelSize: 11
-                        }
-                        Rectangle
-                        {
-                            visible: parent.isClock && g.spec.params.falling === true
-                            x: 7; anchors.verticalCenter: parent.verticalCenter
-                            width: 7; height: 7; radius: 3.5
-                            color: "transparent"; border.color: "#c9d1d9"; border.width: 1.5
-                        }
-                        Shape
-                        {
-                            visible: parent.isClock
-                            x: g.spec.params.falling === true ? 15 : 8
-                            y: 2
-                            width: 10; height: 12
-                            preferredRendererType: Shape.CurveRenderer
-                            ShapePath
-                            {
-                                strokeColor: "#c9d1d9"
-                                strokeWidth: 1.5
-                                fillColor: "transparent"
-                                startX: 0; startY: 0
-                                PathLine { x: 10; y: 6 }
-                                PathLine { x: 0; y: 12 }
-                            }
-                        }
-                    }
-                }
-                // output labels
-                Repeater
-                {
-                    model: g.isBox ? g.spec.outs : []
-                    delegate: Text
-                    {
-                        x: g.width - 12 - width
-                        y: g.pinY(index, g.outCount) - height / 2
-                        text: modelData
-                        color: "#c9d1d9"
-                        font.pixelSize: 11
-                    }
-                }
-                Text
-                {
-                    anchors.centerIn: parent
-                    text: g.spec.title
-                    color: "white"; font.pixelSize: 12; font.bold: true
-                }
-            }
-
-            // simple gate symbol
-            Canvas
-            {
-                id: art
-                anchors.fill: parent
-                visible: !g.isTerminal && !g.isBox
-
-                onPaint:
-                {
-                    var ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-
-                    var k = g.kind
-                    var w = width, h = height, mid = h / 2
-                    var single = (k === "NOT" || k === "BUF")
-                    var bubble = (k === "NAND" || k === "NOR" || k === "XNOR" || k === "NOT")
-                    var xorish = (k === "XOR" || k === "XNOR")
-                    var x0 = 6 + (xorish ? 6 : 0)
-                    var x1 = w - 6 - (bubble ? 8 : 0)
-                    var d = x1 - x0
-                    var ins = single ? [mid] : [h * 0.3, h * 0.7]
-
-                    ctx.lineWidth = 2
-                    ctx.lineJoin = "round"
-                    ctx.strokeStyle = "#e6edf3"
-                    ctx.fillStyle = "#3b4252"
-
-                    // pin leads (drawn first, the body covers their inner ends)
-                    ctx.beginPath()
-                    for (var i = 0; i < ins.length; ++i)
-                    {
-                        ctx.moveTo(0, ins[i])
-                        ctx.lineTo(x0 + 12, ins[i])
-                    }
-                    ctx.moveTo(x1, mid)
-                    ctx.lineTo(w, mid)
-                    ctx.stroke()
-
-                    // body
-                    ctx.beginPath()
-                    if (k === "AND" || k === "NAND")
-                    {
-                        var xm = x0 + d * 0.5
-                        var cx = xm + (x1 - xm) * 4 / 3
-                        ctx.moveTo(x0, 1)
-                        ctx.lineTo(xm, 1)
-                        ctx.bezierCurveTo(cx, 1, cx, h - 1, xm, h - 1)
-                        ctx.lineTo(x0, h - 1)
-                        ctx.closePath()
-                    }
-                    else if (single)
-                    {
-                        ctx.moveTo(x0, 2)
-                        ctx.lineTo(x1, mid)
-                        ctx.lineTo(x0, h - 2)
-                        ctx.closePath()
-                    }
-                    else // OR, NOR, XOR, XNOR
-                    {
-                        ctx.moveTo(x0, 1)
-                        ctx.bezierCurveTo(x0 + d * 0.5, 1, x0 + d * 0.8, h * 0.25, x1, mid)
-                        ctx.bezierCurveTo(x0 + d * 0.8, h * 0.75, x0 + d * 0.5, h - 1, x0, h - 1)
-                        ctx.quadraticCurveTo(x0 + d * 0.25, mid, x0, 1)
-                        ctx.closePath()
-                    }
-                    ctx.fill()
-                    ctx.stroke()
-
-                    // XOR / XNOR: extra curve behind the body
-                    if (xorish)
-                    {
-                        ctx.beginPath()
-                        ctx.moveTo(x0 - 6, 1)
-                        ctx.quadraticCurveTo(x0 - 6 + d * 0.25, mid, x0 - 6, h - 1)
-                        ctx.stroke()
-                    }
-
-                    // inversion bubble
-                    if (bubble)
-                    {
-                        ctx.beginPath()
-                        ctx.arc(x1 + 4, mid, 4, 0, 2 * Math.PI)
-                        ctx.fill()
-                        ctx.stroke()
-                    }
-                }
-            }
-
-            // simple gate name, inside the body (a Text so it stays sharp when zoomed)
-            Text
-            {
-                visible: !g.isTerminal && !g.isBox
-                readonly property bool single: g.kind === "NOT" || g.kind === "BUF"
-                readonly property bool xorish: g.kind === "XOR" || g.kind === "XNOR"
-                // centre of the widest part of the body
-                x: (single ? 20 : (xorish ? 30 : 26)) - width / 2
-                anchors.verticalCenter: parent.verticalCenter
-                text: g.kind
-                color: "#e6edf3"
-                font.pixelSize: single ? 9 : 10
-                font.bold: true
-            }
-
-            // INPUT symbol (click to toggle) and OUTPUT symbol (lamp, driven by the simulator)
-            Rectangle
-            {
-                anchors.fill: parent
-                visible: g.isTerminal
-                radius: 4
-                color: g.lit ? (g.kind === "INPUT" ? "#2ea043" : "#d29922") : "#3b4252"
-                border.color: "#e6edf3"
-                border.width: 2
-
-                Text
-                {
-                    anchors.centerIn: parent
-                    color: "white"
-                    font.pixelSize: 13
-                    font.bold: true
-                    text: g.caption
-                }
-            }
-
-            // selection ring: dashed outline that marches around the selected gate
-            Shape
-            {
-                id: ring
-                readonly property real pad: 7
-                readonly property real r: 8
-                visible: !g.preview && window.selected !== null && window.selected.ref === g
-                x: -pad
-                y: -pad
-                z: -1
-                width: g.width + 2 * pad
-                height: g.height + 2 * pad
-                preferredRendererType: Shape.CurveRenderer
-
-                ShapePath
-                {
-                    id: ringPath
-                    strokeColor: window.selectColor
-                    strokeWidth: 2
-                    fillColor: "transparent"
-                    strokeStyle: ShapePath.DashLine
-                    dashPattern: [3, 2]
-                    startX: ring.r; startY: 0
-                    PathLine { x: ring.width - ring.r; y: 0 }
-                    PathArc { x: ring.width; y: ring.r; radiusX: ring.r; radiusY: ring.r }
-                    PathLine { x: ring.width; y: ring.height - ring.r }
-                    PathArc { x: ring.width - ring.r; y: ring.height; radiusX: ring.r; radiusY: ring.r }
-                    PathLine { x: ring.r; y: ring.height }
-                    PathArc { x: 0; y: ring.height - ring.r; radiusX: ring.r; radiusY: ring.r }
-                    PathLine { x: 0; y: ring.r }
-                    PathArc { x: ring.r; y: 0; radiusX: ring.r; radiusY: ring.r }
-                }
-
-                // dashOffset is in stroke widths: one full dash + gap = 5
-                NumberAnimation
-                {
-                    target: ringPath
-                    property: "dashOffset"
-                    from: 5
-                    to: 0
-                    duration: 450
-                    loops: Animation.Infinite
-                    running: ring.visible
-                }
-            }
-
-            // left: select (and drag to move), double-click toggles an INPUT; right: delete
-            MouseArea
-            {
-                property real sx: 0
-                property real sy: 0
-
-                anchors.fill: parent
-                enabled: !g.preview
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                drag.target: (pressedButtons & Qt.RightButton) ? null : g
-                drag.minimumX: 0
-                drag.maximumX: world.width - g.width
-                drag.minimumY: 0
-                drag.maximumY: world.height - g.height
-
-                onPressed: (mouse) =>
-                {
-                    if (mouse.button === Qt.RightButton)
-                    {
-                        window.deleteGate(g)
-                        return
-                    }
-                    sx = g.x
-                    sy = g.y
-                    window.select("gate", g)
-                }
-                onReleased: (mouse) =>
-                {
-                    if (mouse.button !== Qt.LeftButton)
-                        return
-                    window.snapToGrid(g)
-                    if (g.x !== sx || g.y !== sy)
-                    {
-                        var ox = sx, oy = sy
-                        window.pushUndo(function() { g.x = ox; g.y = oy }, false)
-                    }
-                }
-                onDoubleClicked: (mouse) =>
-                {
-                    if (mouse.button === Qt.LeftButton && g.kind === "INPUT")
-                        window.toggleInput(g)
-                }
-            }
-
-            // pins: indices 0..inCount-1 are inputs, then the outputs (spec order = the core's pin order).
-            // Placed parts get a fixed pool of maxPins pins and only the first inCount + outCount are
-            // active: changing a part's settings never destroys pins that wires / undo still point at.
-            Repeater
-            {
-                id: pins
-                model: g.preview ? g.inCount + g.outCount : window.maxPins
-
-                delegate: Rectangle
-                {
-                    readonly property var gate: g
-                    readonly property int pinIndex: index
-                    readonly property bool active: index < g.inCount + g.outCount
-                    readonly property bool isOutput: index >= g.inCount
-                    // (|| "": bindings can briefly see the new spec before `active` updates)
-                    readonly property string pinLabel: (!active ? "" : (isOutput ? g.spec.outs[index - g.inCount] : g.spec.ins[index])) || ""
-                    property bool connected: false                   // set by window.refreshPins()
-                    readonly property real cx: g.x + x + width / 2    // centre, in canvas coordinates
-                    readonly property real cy: g.y + y + height / 2
-
-                    width: 12
-                    height: 12
-                    radius: 6
-                    color: g.preview ? "#8b949e" : (connected ? window.wireConnected : window.wireDisconnected)
-                    border.color: "#1e2127"
-                    border.width: 1
-                    visible: active
-                    x: isOutput ? g.width - 6 : -6
-                    readonly property int sideIndex: isOutput ? index - g.inCount : index
-                    readonly property int sideCount: isOutput ? g.outCount : g.inCount
-                    y: (active ? g.pinY(sideIndex, sideCount) : 0) - 6
-
-                    // snap hint: ring around the pin a dragged wire end / junction will connect to
-                    Rectangle
-                    {
-                        anchors.centerIn: parent
-                        width: 22
-                        height: 22
-                        radius: 11
-                        color: "transparent"
-                        border.color: window.selectColor
-                        border.width: 2
-                        visible: window.snapPin === parent
-                    }
-
-                    // left: draw / pick up a wire (Shift: always a new one); right: delete its wires
-                    MouseArea
-                    {
-                        anchors.fill: parent
-                        anchors.margins: -5
-                        enabled: !g.preview && parent.active
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-
-                        onPressed: (mouse) =>
-                        {
-                            if (mouse.button === Qt.RightButton)
-                            {
-                                window.deletePinWires(parent)
-                                return
-                            }
-                            var p = mapToItem(world, mouse.x, mouse.y)
-                            window.pressPin(parent, p.x, p.y, (mouse.modifiers & Qt.ShiftModifier) !== 0)
-                        }
-                        onPositionChanged: (mouse) =>
-                        {
-                            var p = mapToItem(world, mouse.x, mouse.y)
-                            window.dragWire(p.x, p.y)
-                        }
-                        onReleased: (mouse) =>
-                        {
-                            if (mouse.button !== Qt.LeftButton)
-                                return
-                            var p = mapToItem(world, mouse.x, mouse.y)
-                            window.finishWire(p.x, p.y)
-                        }
-                    }
-                }
-            }
-        }
+        Part { sandbox: window }
     }
 
-    //layout for draggable gates
+    // sidebar (GatePalette.qml) | canvas
     RowLayout
     {
         anchors.fill: parent
         spacing: 0
 
         //drag source for gate types
-        Rectangle
-        {
-            Layout.preferredWidth: 190
-            Layout.fillHeight: true
-            color: "#2b2f38"
-            z: 10 //draw above the canvas so dragged tiles aren't hidden
-
-            ColumnLayout
-            {
-                anchors.fill: parent
-                anchors.margins: 12
-                spacing: 8
-
-                Text
-                {
-                    text: "Gates"
-                    color: "white"
-                    font.pixelSize: 16
-                    font.bold: true
-                }
-
-                // collapsible sections; not flickable by mouse (drags start ghosts), wheel / scrollbar scroll it
-                Flickable
-                {
-                    id: palette
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    interactive: false
-                    contentWidth: width
-                    contentHeight: sections.implicitHeight
-                    // the scrollbar gets its own strip (sections shrink when it shows) instead of covering tiles
-                    readonly property bool overflowing: contentHeight > height
-                    ScrollBar.vertical: ScrollBar { id: paletteBar; policy: palette.overflowing ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
-
-                    WheelHandler
-                    {
-                        target: null
-                        onWheel: (event) =>
-                        {
-                            palette.contentY = Math.max(0, Math.min(palette.contentHeight - palette.height,
-                                                                    palette.contentY - event.angleDelta.y / 2))
-                        }
-                    }
-
-                    ColumnLayout
-                    {
-                        id: sections
-                        width: palette.width - (palette.overflowing ? paletteBar.width + 4 : 0)
-                        spacing: 6
-
-                        Repeater
-                        {
-                            model: [
-                                { id: "simple", title: "Simple gates", open: true, collapsible: true },
-                                { id: "complex", title: "Complex", open: false, collapsible: true },
-                                { id: "custom", title: "Custom", open: true, collapsible: true },
-                                { id: "io", title: "I/O", open: true, collapsible: false }
-                            ]
-
-                            delegate: ColumnLayout
-                            {
-                                id: section
-                                property bool open: modelData.open
-                                Layout.fillWidth: true
-                                spacing: 6
-
-                                // header: click to open / close
-                                Rectangle
-                                {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 26
-                                    radius: 4
-                                    color: modelData.collapsible && hdr.containsMouse ? "#353a45" : "transparent"
-
-                                    Text
-                                    {
-                                        x: 4
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: (modelData.collapsible ? (section.open ? "▾ " : "▸ ") : "─ ") + modelData.title
-                                        color: "#c9d1d9"
-                                        font.pixelSize: 13
-                                        font.bold: true
-                                    }
-
-                                    MouseArea
-                                    {
-                                        id: hdr
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        enabled: modelData.collapsible
-                                        cursorShape: modelData.collapsible ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                        onClicked: section.open = !section.open
-                                        ToolTip.visible: modelData.id === "custom" && containsMouse && window.circuitsDir !== ""
-                                        ToolTip.text: "Saved in " + window.circuitsDir
-                                        ToolTip.delay: 600
-                                    }
-
-                                    // Custom: "+ new" opens the editor (not inside the editor itself)
-                                    Rectangle
-                                    {
-                                        visible: modelData.id === "custom" && !window.editorMode
-                                        anchors.right: parent.right
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 48
-                                        height: 20
-                                        radius: 3
-                                        color: newMouse.containsMouse ? "#2f6feb" : "#3a404c"
-                                        Text { anchors.centerIn: parent; text: "+ new"; color: "white"; font.pixelSize: 11 }
-                                        MouseArea
-                                        {
-                                            id: newMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            onClicked: window.custom_circuit()
-                                        }
-                                    }
-                                }
-
-                                Text
-                                {
-                                    visible: section.open && modelData.id === "custom" && tileRepeater.count === 0
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    color: "#6e7681"
-                                    font.pixelSize: 11
-                                    text: window.editorMode ? "No other custom circuits to use here."
-                                                            : "No custom circuits yet. Click + new to build one."
-                                }
-
-                                GridLayout
-                                {
-                                    visible: section.open
-                                    Layout.fillWidth: true
-                                    columns: 2
-                                    columnSpacing: 6
-                                    rowSpacing: 6
-
-                                    Repeater
-                                    {
-                                        id: tileRepeater
-                                        model: window.sectionTiles(modelData.id)
-
-                                        delegate: Rectangle
-                                        {
-                                            id: tile
-                                            readonly property string kind: modelData.kind
-                                            readonly property var params: modelData.params
-                                            readonly property bool isCustom: modelData.kind === "CUSTOM"
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 58
-                                            radius: 4
-                                            color: tileMouse.containsMouse ? "#454c59" : "#3a404c"
-
-                                            // fixed-size slot for the preview icon (fixed so it is valid before layout)
-                                            Item
-                                            {
-                                                id: slot
-                                                width: 56
-                                                height: 34
-                                                anchors.horizontalCenter: parent.horizontalCenter
-                                                y: 4
-                                            }
-
-                                            Text
-                                            {
-                                                anchors.horizontalCenter: parent.horizontalCenter
-                                                anchors.bottom: parent.bottom
-                                                anchors.bottomMargin: 3
-                                                text: modelData.label
-                                                width: Math.min(implicitWidth, tile.width - 6)
-                                                elide: Text.ElideRight
-                                                color: "#c9d1d9"
-                                                font.pixelSize: 10
-                                            }
-
-                                            Component.onCompleted:
-                                            {
-                                                var icon = gateComp.createObject(slot, { kind: tile.kind, preview: true,
-                                                                                        params: tile.params })
-                                                // shrink to fit the slot
-                                                var s = Math.min(1, slot.width / icon.width, slot.height / icon.height)
-                                                icon.transformOrigin = Item.TopLeft
-                                                icon.scale = s
-                                                icon.x = (slot.width - icon.width * s) / 2
-                                                icon.y = (slot.height - icon.height * s) / 2
-                                            }
-
-                                            // dragging a tile spawns a real item that follows the mouse
-                                            MouseArea
-                                            {
-                                                id: tileMouse
-                                                property var ghost: null
-
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                preventStealing: true
-                                                acceptedButtons: Qt.LeftButton | Qt.RightButton
-
-                                                onPressed: (mouse) =>
-                                                {
-                                                    if (mouse.button === Qt.RightButton)
-                                                    {
-                                                        // custom circuits: Edit... / Delete... (sandbox only)
-                                                        if (tile.isCustom && !window.editorMode)
-                                                            tileMenu.popup()
-                                                        return
-                                                    }
-                                                    var p = mapToItem(window.contentItem, mouse.x, mouse.y)
-                                                    // drawn at the canvas zoom so it matches what lands (scales about its centre)
-                                                    ghost = gateComp.createObject(window.contentItem,
-                                                                                  { kind: tile.kind, params: tile.params,
-                                                                                    z: 100, scale: window.zoom })
-                                                    ghost.x = p.x - ghost.width / 2
-                                                    ghost.y = p.y - ghost.height / 2
-                                                }
-                                                onPositionChanged: (mouse) =>
-                                                {
-                                                    if (!ghost)
-                                                        return
-                                                    var p = mapToItem(window.contentItem, mouse.x, mouse.y)
-                                                    ghost.x = p.x - ghost.width / 2
-                                                    ghost.y = p.y - ghost.height / 2
-                                                }
-                                                onReleased:
-                                                {
-                                                    if (!ghost)
-                                                        return
-                                                    window.dropGate(ghost)
-                                                    ghost = null
-                                                }
-                                            }
-
-                                            Menu
-                                            {
-                                                id: tileMenu
-                                                MenuItem
-                                                {
-                                                    text: "Edit…"
-                                                    onTriggered: window.edit_circuit(tile.params.name)
-                                                }
-                                                MenuItem
-                                                {
-                                                    text: "Delete…"
-                                                    onTriggered: window.requestDelete(tile.params.name)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-
-                RowLayout
-                {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    //submit button: builds the circuit in the event simulator and runs it (instant / step)
-                    Rectangle
-                    {
-                        id: customButton
-                        visible: !window.editorMode     // the editor only previews
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 40
-                        color: "darkgray"
-                        Text { anchors.centerIn: parent; text: "submit" }
-
-                        MouseArea
-                        {
-                            anchors.fill: parent
-                            onClicked: window.user_submit(getNets(), getGates(), getInputs(), getOutputs(), evalMode)
-                        }
-                    }
-                    //clear button: removes everything and resets the sandbox to its launch state
-                    Rectangle
-                    {
-                        id: clearButton
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 40
-                        color: "darkgray"
-                        Text { anchors.centerIn: parent; text: "clear" }
-
-                        MouseArea
-                        {
-                            anchors.fill: parent
-                            onClicked: window.clearAll()
-                        }
-                    }
-                }
-            }
-        }
+        GatePalette { sandbox: window }
         // --- Canvas: where gates get placed, wired, and simulated ---
         // viewport (fixed, unscaled) holds: board background + wire canvases (drawn with the view
         // transform so they stay sharp), the Flickable with the zoomed board, and the overlays.
@@ -2673,7 +2054,7 @@ ApplicationWindow
                         var inNet = (w === sel.ref)
                                  || (root !== null && ((w.a && n.root(w.a) === root) || (w.b && n.root(w.b) === root)))
                         if (inNet)
-                            window.strokeRoute(ctx, window.routeOf(w))
+                            Geometry.strokeRoute(ctx, window.routeOf(w))
                     }
                     for (i = 0; i < window.junctions.length; ++i)
                     {
@@ -2715,7 +2096,7 @@ ApplicationWindow
                         ctx.fillStyle = col
 
                         var pts = window.routeOf(w)
-                        window.strokeRoute(ctx, pts)
+                        Geometry.strokeRoute(ctx, pts)
 
                         // free ends get a handle: that is where the wire can be picked up again
                         var A = pts[0], B = pts[pts.length - 1]
@@ -2829,167 +2210,7 @@ ApplicationWindow
             }
 
             // settings box (top left): shown for a selected part that has settings
-            Rectangle
-            {
-                id: settingsBox
-                readonly property var part: (window.selected && window.selected.kind === "gate"
-                                             && window.hasSettings(window.selected.ref.kind)) ? window.selected.ref : null
-                readonly property string k: part ? part.kind : ""
-                readonly property var p: part ? part.spec.params : ({})
-                readonly property bool isFF: k === "DFF" || k === "TFF" || k === "JKFF" || k === "SRFF"
-
-                // copy the part's params, change one, apply through setParams (one undo step)
-                function change(key, v)
-                {
-                    if (!part || p[key] === v)
-                        return
-                    var np = Object.assign({}, p)
-                    np[key] = v
-                    window.setParams(part, np)
-                }
-
-                visible: part !== null
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.margins: 10
-                z: 6
-                width: settingsCol.implicitWidth + 20
-                height: settingsCol.implicitHeight + 16
-                radius: 4
-                color: "#2b2f38"
-                border.color: "#3a404c"
-
-                ColumnLayout
-                {
-                    id: settingsCol
-                    x: 10
-                    y: 8
-                    spacing: 6
-
-                    Text
-                    {
-                        text: !settingsBox.part ? ""
-                              : settingsBox.part.isTerminal ? (settingsBox.k === "INPUT" ? "Input port" : "Output port")
-                              : settingsBox.part.spec.title + " settings"
-                        color: "white"
-                        font.bold: true
-                        font.pixelSize: 13
-                    }
-
-                    // editor: port name of an INPUT / OUTPUT (Enter or leaving the field applies it)
-                    RowLayout
-                    {
-                        visible: settingsBox.k === "INPUT" || settingsBox.k === "OUTPUT"
-                        Text { text: "name"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
-                        TextField
-                        {
-                            id: portField
-                            Layout.preferredWidth: 110
-                            maximumLength: 16
-                            // the port being renamed is pinned when typing starts: clicking another
-                            // part ends the edit AFTER the selection already moved on
-                            property var target: null
-                            onTextEdited: target = settingsBox.part
-                            onEditingFinished:
-                            {
-                                if (target)
-                                    window.renamePort(target, text)
-                                target = null
-                            }
-                        }
-                        Binding { target: portField; property: "text"; value: settingsBox.part ? settingsBox.part.label : "" }
-                    }
-
-                    // bits: adder / shifter / register
-                    RowLayout
-                    {
-                        visible: settingsBox.k === "ADDER" || settingsBox.k === "SHIFTER" || settingsBox.k === "REGISTER"
-                        Text { text: "bits"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
-                        SpinBox
-                        {
-                            id: sizeSpin
-                            from: settingsBox.k === "SHIFTER" ? 2 : 1
-                            to: 8
-                            editable: false      // keeps Backspace / Delete for deleting the part
-                            focusPolicy: Qt.NoFocus
-                            onValueModified: settingsBox.change("size", value)
-                        }
-                        Binding { target: sizeSpin; property: "value"; value: settingsBox.p.size || 1 }
-                    }
-
-                    // mux: data inputs and bits per input
-                    RowLayout
-                    {
-                        visible: settingsBox.k === "MUX"
-                        Text { text: "inputs"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
-                        SpinBox
-                        {
-                            id: widthSpin
-                            from: 2; to: 8
-                            editable: false
-                            focusPolicy: Qt.NoFocus
-                            onValueModified: settingsBox.change("width", value)
-                        }
-                        Binding { target: widthSpin; property: "value"; value: settingsBox.p.width || 2 }
-                    }
-                    RowLayout
-                    {
-                        visible: settingsBox.k === "MUX"
-                        Text { text: "bits"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
-                        SpinBox
-                        {
-                            id: bitsSpin
-                            from: 1; to: 2
-                            editable: false
-                            focusPolicy: Qt.NoFocus
-                            onValueModified: settingsBox.change("bits", value)
-                        }
-                        Binding { target: bitsSpin; property: "value"; value: settingsBox.p.bits || 1 }
-                    }
-
-                    // shifter operation
-                    RowLayout
-                    {
-                        visible: settingsBox.k === "SHIFTER"
-                        Text { text: "op"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
-                        ComboBox
-                        {
-                            id: opCombo
-                            model: window.shiftOps
-                            focusPolicy: Qt.NoFocus
-                            onActivated: (i) => settingsBox.change("op", window.shiftOps[i])
-                        }
-                        Binding { target: opCombo; property: "currentIndex"; value: Math.max(0, window.shiftOps.indexOf(settingsBox.p.op)) }
-                    }
-
-                    // clock edge: register / flip-flops
-                    RowLayout
-                    {
-                        visible: settingsBox.k === "REGISTER" || settingsBox.isFF
-                        Text { text: "edge"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
-                        ComboBox
-                        {
-                            id: edgeCombo
-                            model: ["rising", "falling"]
-                            focusPolicy: Qt.NoFocus
-                            onActivated: (i) => settingsBox.change("falling", i === 1)
-                        }
-                        Binding { target: edgeCombo; property: "currentIndex"; value: settingsBox.p.falling === true ? 1 : 0 }
-                    }
-
-                    // async SET / RESET pins: flip-flops
-                    CheckBox
-                    {
-                        id: srCheck
-                        visible: settingsBox.isFF
-                        text: "SET / RESET pins"
-                        focusPolicy: Qt.NoFocus
-                        palette.windowText: "#c9d1d9"
-                        onToggled: settingsBox.change("setReset", checked)
-                    }
-                    Binding { target: srCheck; property: "checked"; value: settingsBox.p.setReset === true }
-                }
-            }
+            SettingsBox { sandbox: window }
 
             // editor: what Done still needs
             Text
@@ -3021,6 +2242,7 @@ ApplicationWindow
                 Text
                 {
                     id: messageText
+                    objectName: "messageText"
                     anchors.centerIn: parent
                     width: parent.width - 24
                     horizontalAlignment: Text.AlignHCenter
@@ -3061,180 +2283,11 @@ ApplicationWindow
             }
 
             // zoom bar (bottom right): - [slider] + [100%] [fit]
-            Rectangle
-            {
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.rightMargin: 18
-                anchors.bottomMargin: 18
-                z: 5
-                width: zoomRow.width + 12
-                height: 36
-                radius: 4
-                color: "#2b2f38"
-                opacity: 0.95
+            ZoomBar { sandbox: window }
 
-                Row
-                {
-                    id: zoomRow
-                    anchors.centerIn: parent
-                    spacing: 6
-
-                    Repeater
-                    {
-                        model: ["−"]
-                        delegate: zoomButton
-                    }
-
-                    Slider
-                    {
-                        id: zoomSlider
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 120
-                        // log scale: 100% sits in the middle-ish and both halves feel even
-                        from: Math.log(window.minZoom)
-                        to: Math.log(window.maxZoom)
-                        onMoved: window.setZoom(Math.exp(value))
-                    }
-                    Binding
-                    {
-                        target: zoomSlider
-                        property: "value"
-                        value: Math.log(window.zoom)
-                        when: !zoomSlider.pressed
-                    }
-
-                    Repeater
-                    {
-                        model: ["+", Math.round(window.zoom * 100) + "%", "fit"]
-                        delegate: zoomButton
-                    }
-                }
-
-                Component
-                {
-                    id: zoomButton
-
-                    Rectangle
-                    {
-                        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-                        width: modelData.length > 1 ? 46 : 26
-                        height: 26
-                        radius: 4
-                        color: zma.containsMouse ? "#4a5160" : "#3a404c"
-
-                        Text
-                        {
-                            anchors.centerIn: parent
-                            text: modelData
-                            color: "white"
-                            font.pixelSize: modelData.length > 1 ? 12 : 16
-                        }
-
-                        MouseArea
-                        {
-                            id: zma
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            onClicked:
-                            {
-                                if (modelData === "+")
-                                    window.zoomStep(1)
-                                else if (modelData === "−")
-                                    window.zoomStep(-1)
-                                else if (modelData === "fit")
-                                    window.zoomFit()
-                                else
-                                    window.setZoom(1)     // the percentage label resets to 100%
-                            }
-                        }
-                    }
-                }
-            }
-
-            // toolbar: evaluation mode (instant / step), next (step mode only), custom circuit (placeholder), undo
-            Row
-            {
-                anchors.top: parent.top
-                anchors.right: parent.right
-                anchors.margins: 10
-                anchors.rightMargin: 18
-                spacing: 8
-                z: 5
-
-                // simulation time / status of the last update
-                Text
-                {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: window.simStatus !== ""
-                    text: (window.simTime !== "" ? "t = " + window.simTime + "  " : "") + window.simStatus
-                    color: window.simStatus === "oscillation" ? "#f85149" : "#c9d1d9"
-                }
-
-                // editor mode: circuit name, Done, Cancel (name is fixed when editing a saved circuit)
-                TextField
-                {
-                    id: nameField
-                    visible: window.editorMode
-                    width: 170
-                    height: 30
-                    placeholderText: "circuit name"
-                    text: window.editName
-                    readOnly: window.editName !== ""
-                    maximumLength: 32
-                    onAccepted: window.finishEditor(text)
-                }
-                Repeater
-                {
-                    model: window.editorMode ? ["Done", "Cancel"] : []
-                    delegate: Rectangle
-                    {
-                        readonly property bool ok: modelData !== "Done" || window.editorHint === ""
-                        width: 70
-                        height: 30
-                        radius: 4
-                        color: modelData === "Done" ? (ok ? "#2ea043" : "#3a404c") : "#3a404c"
-                        opacity: ok ? 1.0 : 0.5
-                        Text { anchors.centerIn: parent; text: modelData; color: "white" }
-                        MouseArea
-                        {
-                            anchors.fill: parent
-                            onClicked:
-                            {
-                                if (modelData === "Done")
-                                    window.finishEditor(nameField.text)
-                                else
-                                    window.requestCancel()
-                            }
-                        }
-                    }
-                }
-
-                Repeater
-                {
-                    model: window.editorMode ? ["undo"] : ["instant", "step", "next", "custom circuit", "undo"]
-
-                    delegate: Rectangle
-                    {
-                        readonly property bool isMode: modelData === "instant" || modelData === "step"
-
-                        visible: modelData !== "next" || window.evalMode === "step"
-                        width: modelData === "custom circuit" ? 110 : 70
-                        height: 30
-                        radius: 4
-                        color: (isMode && window.evalMode === modelData) ? "#2f6feb" : "#3a404c"
-                        opacity: (modelData === "undo" && window.undoDepth === 0) ? 0.4 : 1.0
-
-                        Text { anchors.centerIn: parent; text: modelData; color: "white" }
-
-                        MouseArea
-                        {
-                            anchors.fill: parent
-                            onClicked: window.toolbarClick(modelData)
-                        }
-                    }
-                }
-            }
+            // toolbar: evaluation mode (instant / step), next (step mode only), custom circuit, undo;
+            // in the editor: circuit name, Done, Cancel, undo
+            SandboxToolbar { sandbox: window }
         }
     }
     onZoomChanged: repaintAll()

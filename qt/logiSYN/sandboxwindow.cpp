@@ -1,22 +1,24 @@
+/**
+ * @file sandboxwindow.cpp
+ * @brief SandboxWindow: QML signal handlers, preview, submit and the custom circuit editor.
+ */
+
 #include "sandboxwindow.h"
-#include "gatewrapper.h"
-#include "lazyevaluator.h"
+#include <QJSValue>
 #include <QQmlComponent>
 #include <QQmlEngine>
-#include <QJSValue>
-
 
 //===========================================================================
 /*
     TODO:
-    [] add custom circuit init function, add a method of storing them / computing truth tables
+    [] truth tables for custom circuits
 */
 //===========================================================================
 
 namespace
 {
-    //values returned from QML functions arrive as QJSValue,
-    //unwrap to plain QVariantList / QVariantMap
+    /// Values from QML (function results, signal arguments) may arrive as QJSValue:
+    /// unwraps them to plain QVariantList / QVariantMap; anything else is returned as is.
     QVariant unwrap(const QVariant & v)
     {
         if (v.metaType() == QMetaType::fromType< QJSValue >())
@@ -27,6 +29,12 @@ namespace
 
 SandboxWindow::SandboxWindow(QObject * parent) : QObject(parent)
 {
+}
+
+SandboxWindow::~SandboxWindow()
+{
+    //the editor window is created by open_editor with C++ ownership and no parent
+    delete m_editor;
 }
 
 void SandboxWindow::show_window()
@@ -207,16 +215,20 @@ void SandboxWindow::show_message(QQuickWindow * w, const QString & text)
         QMetaObject::invokeMethod(w, "showMessage", Q_ARG(QVariant, text));
 }
 
-void SandboxWindow::submit_received(const QVariant & nets, const QVariant & gates,
-                                    const QVariant & inputs, const QVariant & outputs,
+void SandboxWindow::submit_received(const QVariant & nets_in, const QVariant & gates_in,
+                                    const QVariant & inputs_in, const QVariant & outputs_in,
                                     const QString & mode)
 {
+    //QML arrays may arrive as QJSValue: unwrap once, everything below sees plain lists / maps
+    const QVariant nets = unwrap(nets_in), gates = unwrap(gates_in);
+    const QVariant inputs = unwrap(inputs_in), outputs = unwrap(outputs_in);
+
     //clear entire sim on each submit for fresh computation
     sim.clear();
     //nets first, gates, inputs and outputs look their nets up by name
     sim.add_nets(nets.toStringList());
     sim.add_gates(wrap_gates(gates));
-    sim.add_storage(wrap_storage(gates));
+    sim.add_components(wrap_components(gates));
     add_custom_parts(gates);
     sim.add_inputs(construct_inputs(inputs));
     sim.add_outputs(construct_outputs(outputs));
@@ -392,7 +404,7 @@ std::vector< GateWrapper > SandboxWindow::wrap_gates(const QVariant & gates) con
         const QVariantMap m = v.toMap();
         const QString kind = m["type"].toString();
         if (!CustomLibrary::component_kind(kind).empty() || kind == "CUSTOM")
-            continue;   //handled by wrap_storage / add_custom_parts
+            continue;   //handled by wrap_components / add_custom_parts
 
         const std::optional< BuiltinGate::Type > type = get_type(kind);
         if (!type)
@@ -415,9 +427,9 @@ std::vector< GateWrapper > SandboxWindow::wrap_gates(const QVariant & gates) con
 }
 
 //flip-flops, latches and complex components, called after insertion of nets like wrap_gates
-std::vector< StorageWrapper > SandboxWindow::wrap_storage(const QVariant & gates) const
+std::vector< ComponentWrapper > SandboxWindow::wrap_components(const QVariant & gates) const
 {
-    std::vector< StorageWrapper > ret;
+    std::vector< ComponentWrapper > ret;
     for (const QVariant & v : gates.toList())
     {
         const QVariantMap m = v.toMap();
@@ -425,14 +437,14 @@ std::vector< StorageWrapper > SandboxWindow::wrap_storage(const QVariant & gates
         if (kind.empty())
             continue;
 
-        StorageWrapper s;
+        ComponentWrapper s;
         s.kind = kind;
         s.inputs = resolve_nets(m["inputs"].toStringList());
         s.outputs = resolve_nets(m["outputs"].toStringList());
         CustomLibrary::read_params(unwrap(m["params"]).toMap(), s);
         if (s.inputs.empty() || s.outputs.empty())
         {
-            qWarning() << "[SandboxWindow::wrap_storage]: skipping" << m["type"].toString()
+            qWarning() << "[SandboxWindow::wrap_components]: skipping" << m["type"].toString()
                        << "with unresolved pins";
             continue;
         }

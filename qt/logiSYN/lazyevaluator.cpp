@@ -1,3 +1,8 @@
+/**
+ * @file lazyevaluator.cpp
+ * @brief LazyEvaluator: the canvas preview (guaranteed values only).
+ */
+
 #include "lazyevaluator.h"
 #include <algorithm>
 #include <functional>
@@ -5,12 +10,18 @@
 
 namespace
 {
-    //HIGHZ on a gate input reads as UNKNOWN
+    /// A gate input reads a floating (HIGHZ) net as UNKNOWN.
     LogicValue as_input(LogicValue v)
     {
         return v == LogicValue::HIGHZ ? LogicValue::UNKNOWN : v;
     }
 
+    /**
+     * @brief Output of one basic gate (4-state logic).
+     * @param kind @c "not", @c "buf", or an N-input fold (@c "and", @c "nand", @c "or", ...).
+     * @param in   Input values; HIGHZ reads as UNKNOWN.
+     * @return The output; UNKNOWN for an unknown kind or no inputs.
+     */
     LogicValue compute(const std::string & kind, const std::vector< LogicValue > & in)
     {
         if (in.empty())
@@ -40,16 +51,21 @@ namespace
         return invert ? ~acc : acc;
     }
 
-    //pin `i` of `in`, or HIGHZ (unconnected) if the canvas sent fewer pins
+    /// Pin @p i of @p in, or HIGHZ (unconnected) if the canvas sent fewer pins.
     LogicValue pin(const std::vector< LogicValue > & in, std::size_t i)
     {
         return i < in.size() ? in[i] : LogicValue::HIGHZ;
     }
 
-    //the complex components below mirror computeOutputs() in src/Adder.cpp, src/Mux.cpp and
-    //src/Shifter.cpp, so the preview shows exactly what the simulator would settle to
+    // The complex components below mirror computeOutputs() in src/Adder.cpp, src/Mux.cpp and
+    // src/Shifter.cpp, so the preview shows exactly what the simulator would settle to.
 
-    //{A0..An-1, B0..Bn-1, CIN} -> {S0..Sn-1, COUT}; an unconnected CIN is "no carry"
+    /**
+     * @brief Adder outputs: <tt>{A0..An-1, B0..Bn-1, CIN} -> {S0..Sn-1, COUT}</tt>.
+     *
+     * Ripples the carry with 4-state logic, so a bit stays known whenever its inputs decide it.
+     * An unconnected (HIGHZ) CIN is "no carry", as in the core.
+     */
     std::vector< LogicValue > compute_adder(const LazyGate & g, const std::vector< LogicValue > & in)
     {
         const std::size_t n = g.size;
@@ -67,6 +83,7 @@ namespace
         return out;
     }
 
+    /// Smallest k with 2^k >= n: select / shift-amount lines for @p n inputs or bits.
     std::size_t select_bits(std::size_t n)
     {
         std::size_t k = 0;
@@ -75,7 +92,12 @@ namespace
         return k;
     }
 
-    //{D0[..], D1[..], ..., S0..Sk-1} -> {Y0..Yb-1}
+    /**
+     * @brief Mux outputs: <tt>{D0[..], D1[..], ..., S0..Sk-1} -> {Y0..Yb-1}</tt>.
+     *
+     * With unknown select bits an output bit is known only if every input the select lines
+     * might pick agrees on it; a select value past the last input makes everything UNKNOWN.
+     */
     std::vector< LogicValue > compute_mux(const LazyGate & g, const std::vector< LogicValue > & in)
     {
         const std::size_t w = g.width, b = g.bit_width, k = select_bits(w);
@@ -106,7 +128,12 @@ namespace
         return out;
     }
 
-    //{D0..Dn-1, S0..Sk-1} -> {Y0..Yn-1}
+    /**
+     * @brief Shifter outputs: <tt>{D0..Dn-1, S0..Sk-1} -> {Y0..Yn-1}</tt> for SLL / SRL / SRA / ROL / ROR.
+     *
+     * With unknown amount bits an output bit is known only if every amount the lines might
+     * hold gives the same value.
+     */
     std::vector< LogicValue > compute_shifter(const LazyGate & g, const std::vector< LogicValue > & in)
     {
         const std::size_t n = g.size, k = select_bits(n);
@@ -150,7 +177,7 @@ namespace
         return out;
     }
 
-    //one value per output of g (basic gates drive every output alike)
+    /// One value per output of @p g (basic gates drive every output alike).
     std::vector< LogicValue > compute_all(const LazyGate & g, const std::vector< LogicValue > & in)
     {
         if (g.kind == "adder")
@@ -162,8 +189,13 @@ namespace
         return std::vector< LogicValue >(g.outputs.size(), compute(g.kind, in));
     }
 
-    //tarjans SCC algorithm,
-    //marks every node that sits on a cycle (SCC of size > 1, or a self-loop)
+    /**
+     * @brief Marks every node that sits on a cycle (an SCC of size > 1, or a self-loop).
+     *
+     * Tarjan's SCC algorithm, iterative so a long chain of gates can't overflow the stack.
+     * @param adj Adjacency list: node -> nodes it feeds.
+     * @return One flag per node.
+     */
     std::vector< bool > on_cycle(const std::vector< std::vector< std::size_t > > & adj)
     {
         const std::size_t n = adj.size();

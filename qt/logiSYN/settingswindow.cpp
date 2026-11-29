@@ -1,3 +1,8 @@
+/**
+ * @file settingswindow.cpp
+ * @brief SettingsWindow: the Settings page.
+ */
+
 #include "settingswindow.h"
 #include "ui_settingswindow.h"
 

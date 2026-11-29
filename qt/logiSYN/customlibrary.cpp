@@ -1,3 +1,8 @@
+/**
+ * @file customlibrary.cpp
+ * @brief CustomLibrary: circuit files, name rules, Module building and preview flattening.
+ */
+
 #include "customlibrary.h"
 #include <QDebug>
 #include <QDir>
@@ -18,19 +23,19 @@
 
 namespace
 {
-    //names a custom circuit can never take (canvas kinds + core keywords), lower case
-    const QStringList & reserved_names()
-    {
-        static const QStringList r = {
-            "and", "nand", "or", "nor", "xor", "xnor", "not", "buf",
-            "bufif0", "bufif1", "notif0", "notif1", "pullup", "pulldown",
-            "adder", "mux", "shifter", "register", "dff", "tff", "jkff", "srff", "latch",
-            "sll", "srl", "sra", "rol", "ror", "input", "output", "custom", "clock", "module"
-        };
-        return r;
-    }
-
+    /// Deepest nesting of custom circuits that module() / flatten() follow before giving up.
     const int max_depth = 32;
+}
+
+const QStringList & CustomLibrary::reserved_names()
+{
+    static const QStringList r = {
+        "and", "nand", "or", "nor", "xor", "xnor", "not", "buf",
+        "bufif0", "bufif1", "notif0", "notif1", "pullup", "pulldown",
+        "adder", "mux", "shifter", "register", "dff", "tff", "jkff", "srff", "latch",
+        "sll", "srl", "sra", "rol", "ror", "input", "output", "custom", "clock", "module"
+    };
+    return r;
 }
 
 //===========================================================================
@@ -240,7 +245,7 @@ std::string CustomLibrary::component_kind(const QString & kind)
     return kinds.contains(kind) ? kind.toLower().toStdString() : std::string();
 }
 
-void CustomLibrary::read_params(const QVariantMap & params, StorageWrapper & s)
+void CustomLibrary::read_params(const QVariantMap & params, ComponentWrapper & s)
 {
     s.size = params.value("size", 1).toUInt();
     s.width = params.value("width", 2).toUInt();
@@ -255,7 +260,7 @@ LazyGate CustomLibrary::lazy_gate(const QVariantMap & entry, const std::function
     LazyGate g;
     const std::string component = component_kind(kind);
     g.kind = component.empty() ? kind.toLower().toStdString() : component;
-    StorageWrapper params;
+    ComponentWrapper params;
     read_params(entry.value("params").toMap(), params);
     g.size = params.size;
     g.width = params.width;
@@ -317,9 +322,9 @@ std::shared_ptr< const Module > CustomLibrary::build_module(const QString & name
         const QString type = g.value("type").toString();
         const std::vector< std::string > ins = strings(g.value("inputs"));
         const std::vector< std::string > outs_ = strings(g.value("outputs"));
-        StorageWrapper p;
+        ComponentWrapper p;
         read_params(g.value("params").toMap(), p);
-        const FlipFlop::Edge edge = p.falling ? FlipFlop::Edge::Falling : FlipFlop::Edge::Rising;
+        const std::string kind = component_kind(type);
 
         if (type == "CUSTOM")
         {
@@ -333,12 +338,8 @@ std::shared_ptr< const Module > CustomLibrary::build_module(const QString & name
                 sub_out.push_back(pins.value(port).toString().toStdString());
             m->addInstance(sub_module, sub_in, sub_out);
         }
-        else if (type == "DFF" || type == "TFF" || type == "JKFF" || type == "SRFF")
-        {
-            const FlipFlop::Type t = type == "DFF" ? FlipFlop::Type::D : type == "TFF" ? FlipFlop::Type::T
-                                   : type == "JKFF" ? FlipFlop::Type::JK : FlipFlop::Type::SR;
-            m->addFlipFlop(t, ins, outs_, "", edge);
-        }
+        else if (component::is_flipflop(kind))
+            m->addFlipFlop(component::flipflop_type(kind), ins, outs_, "", component::flipflop_edge(p.falling));
         else if (type == "LATCH")
             m->addLatch(ins, outs_);
         else if (type == "ADDER")
@@ -357,11 +358,7 @@ std::shared_ptr< const Module > CustomLibrary::build_module(const QString & name
         }
         else if (type == "SHIFTER")
         {
-            Shifter::Type t = Shifter::Type::SLL;
-            if (p.op == "srl")      t = Shifter::Type::SRL;
-            else if (p.op == "sra") t = Shifter::Type::SRA;
-            else if (p.op == "rol") t = Shifter::Type::ROL;
-            else if (p.op == "ror") t = Shifter::Type::ROR;
+            const Shifter::Type t = component::shifter_type(p.op);
             const std::size_t size = p.size;
             m->addPrimitive([t, size](std::vector< Net * > i, std::vector< Net * > o, std::string n)
                             { return std::make_unique< Shifter >(t, std::move(i), std::move(o), std::move(n), size); },
@@ -370,7 +367,7 @@ std::shared_ptr< const Module > CustomLibrary::build_module(const QString & name
         else if (type == "REGISTER")
         {
             const std::size_t size = p.size;
-            const Register::Edge e = p.falling ? Register::Edge::Falling : Register::Edge::Rising;
+            const Register::Edge e = component::register_edge(p.falling);
             m->addPrimitive([size, e](std::vector< Net * > i, std::vector< Net * > o, std::string n)
                             { return std::make_unique< Register >(std::move(i), std::move(o), std::move(n), size, e); },
                             ins, outs_);
