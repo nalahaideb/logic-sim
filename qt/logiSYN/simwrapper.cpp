@@ -1,11 +1,16 @@
+/**
+ * @file simwrapper.cpp
+ * @brief SimWrapper: builds and runs the core Simulator for a submitted canvas.
+ */
+
 #include "simwrapper.h"
 #include <QDebug>
 
 namespace
 {
+    /// A LogicValue as the strings QML shows: @c "0", @c "1", @c "X", @c "Z" (its character value).
     QString to_qstring(LogicValue v)
     {
-        //qstring for LogicValue values, '0', '1', 'X', 'Z'
         return QString(QChar(static_cast< char >(v)));
     }
 }
@@ -22,7 +27,6 @@ void SimWrapper::clear()
     //clear all maps when computing any canvas layout
     nets_.clear();
     inputs_.clear();
-    gates_.clear();
     outputs_.clear();
     sim_ = std::make_unique< Simulator >();
 }
@@ -34,18 +38,19 @@ void SimWrapper::reset()
 
 void SimWrapper::add_nets(const QList< QString > & wires)
 {
-    try
+    //one bad name only loses that net, not every net after it
+    for (const auto & s : wires)
     {
-        for (const auto & s : wires)
+        try
         {
             const std::string name = s.toStdString();
             Net & net = sim_->addNet(name);
             nets_[name] = &net;
         }
-    }
-    catch (const std::exception & e)
-    {
-        qWarning() << "[SimWrapper::add_nets]:" << e.what();
+        catch (const std::exception & e)
+        {
+            qWarning() << "[SimWrapper::add_nets]:" << s << e.what();
+        }
     }
 }
 
@@ -56,9 +61,7 @@ void SimWrapper::add_gates(const std::vector< GateWrapper > & gates)
     {
         try
         {
-            BuiltinGate & gate = sim_->addGate(g.get_type(), g.get_inputs(),
-                                               g.get_outputs(), g.get_name());
-            gates_[gate.getName()] = &gate;
+            sim_->addGate(g.get_type(), g.get_inputs(), g.get_outputs(), g.get_name());
         }
         catch (const std::exception & e)
         {
@@ -67,27 +70,31 @@ void SimWrapper::add_gates(const std::vector< GateWrapper > & gates)
     }
 }
 
-void SimWrapper::add_storage(const std::vector< StorageWrapper > & elements)
+void SimWrapper::add_components(const std::vector< ComponentWrapper > & elements)
 {
-    for (const auto & s : elements)
+    for (const auto & c : elements)
     {
         try
         {
-            Gate * gate = nullptr;
-            if (s.kind == "dff")
-                gate = &sim_->addFlipFlop(FlipFlop::Type::D, s.inputs, s.outputs);
-            else if (s.kind == "latch")
-                gate = &sim_->addLatch(s.inputs, s.outputs);
+            if (component::is_flipflop(c.kind))
+                sim_->addFlipFlop(component::flipflop_type(c.kind), c.inputs, c.outputs, "",
+                                  component::flipflop_edge(c.falling));
+            else if (c.kind == "latch")
+                sim_->addLatch(c.inputs, c.outputs);
+            else if (c.kind == "adder")
+                sim_->addAdder(c.inputs, c.outputs, c.size);
+            else if (c.kind == "mux")
+                sim_->addMux(c.inputs, c.outputs, c.width, c.bit_width);
+            else if (c.kind == "shifter")
+                sim_->addShifter(component::shifter_type(c.op), c.inputs, c.outputs, c.size);
+            else if (c.kind == "register")
+                sim_->addRegister(c.inputs, c.outputs, c.size, "", component::register_edge(c.falling));
             else
-            {
-                qWarning() << "[SimWrapper::add_storage]: unknown kind" << s.kind;
-                continue;
-            }
-            gates_[gate->getName()] = gate;
+                qWarning() << "[SimWrapper::add_components]: unknown kind" << c.kind;
         }
         catch (const std::exception & e)
         {
-            qWarning() << "[SimWrapper::add_storage]:" << s.kind << e.what();
+            qWarning() << "[SimWrapper::add_components]:" << c.kind << e.what();
         }
     }
 }
@@ -114,6 +121,19 @@ void SimWrapper::add_inputs(const std::vector< InputWrapper > & inputs)
         {
             qWarning() << "[SimWrapper::add_inputs]:" << e.what();
         }
+    }
+}
+
+void SimWrapper::add_instance(const Module & module, const std::vector< Net * > & inputs,
+                              const std::vector< Net * > & outputs, const std::string & name)
+{
+    try
+    {
+        sim_->instantiate(module, inputs, outputs, name);
+    }
+    catch (const std::exception & e)
+    {
+        qWarning() << "[SimWrapper::add_instance]:" << QString::fromStdString(name) << e.what();
     }
 }
 

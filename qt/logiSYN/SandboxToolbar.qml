@@ -1,0 +1,98 @@
+import QtQuick
+import QtQuick.Controls
+
+/**
+ * @file SandboxToolbar.qml
+ * @brief Top-right toolbar: simulation status, evaluation mode, next, custom circuit, undo;
+ *        in the editor: circuit name, Done, Cancel, undo.
+ */
+
+Row
+{
+    /// The Sandbox window this belongs to (all state and functions live there).
+    required property var sandbox
+
+    anchors.top: parent.top
+    anchors.right: parent.right
+    anchors.margins: 10
+    anchors.rightMargin: 18
+    spacing: 8
+    z: 5
+
+    // simulation time / status of the last update
+    Text
+    {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: sandbox.simStatus !== ""
+        text: (sandbox.simTime !== "" ? "t = " + sandbox.simTime + "  " : "") + sandbox.simStatus
+        color: sandbox.simStatus === "oscillation" ? "#f85149" : "#c9d1d9"
+    }
+
+    // editor mode: circuit name, Done, Cancel (name is fixed when editing a saved circuit)
+    TextField
+    {
+        id: nameField
+        objectName: "nameField"
+        visible: sandbox.editorMode
+        width: 170
+        height: 30
+        placeholderText: "circuit name"
+        text: sandbox.editName
+        readOnly: sandbox.editName !== ""
+        maximumLength: 32
+        onTextChanged: sandbox.circuitName = text
+        onAccepted: sandbox.finishEditor(text)
+    }
+    Repeater
+    {
+        model: sandbox.editorMode ? ["Done", "Cancel"] : []
+        delegate: Rectangle
+        {
+            objectName: "tool_" + modelData
+            readonly property bool ok: modelData !== "Done" || sandbox.editorHint === ""
+            width: 70
+            height: 30
+            radius: 4
+            color: modelData === "Done" ? (ok ? "#2ea043" : "#3a404c") : "#3a404c"
+            opacity: ok ? 1.0 : 0.5
+            Text { anchors.centerIn: parent; text: modelData; color: "white" }
+            MouseArea
+            {
+                anchors.fill: parent
+                onClicked:
+                {
+                    if (modelData === "Done")
+                        sandbox.finishEditor(sandbox.circuitName)
+                    else
+                        sandbox.requestCancel()
+                }
+            }
+        }
+    }
+
+    Repeater
+    {
+        model: sandbox.editorMode ? ["undo"] : ["instant", "step", "next", "custom circuit", "undo"]
+
+        delegate: Rectangle
+        {
+            objectName: "tool_" + modelData
+            readonly property bool isMode: modelData === "instant" || modelData === "step"
+
+            visible: modelData !== "next" || sandbox.evalMode === "step"
+            width: modelData === "custom circuit" ? 110 : 70
+            height: 30
+            radius: 4
+            color: (isMode && sandbox.evalMode === modelData) ? "#2f6feb" : "#3a404c"
+            opacity: (modelData === "undo" && sandbox.undoDepth === 0) ? 0.4 : 1.0
+
+            Text { anchors.centerIn: parent; text: modelData; color: "white" }
+
+            MouseArea
+            {
+                anchors.fill: parent
+                onClicked: sandbox.toolbarClick(modelData)
+            }
+        }
+    }
+}

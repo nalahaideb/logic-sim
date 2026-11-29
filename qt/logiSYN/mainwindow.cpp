@@ -1,39 +1,37 @@
+/**
+ * @file mainwindow.cpp
+ * @brief MainWindow: the start menu.
+ */
+
 #include "mainwindow.h"
 #include "./ui_mainwindow.h"
-#include "settingswindow.h"
 #include "infowindow.h"
 #include "sandboxwindow.h"
+#include "settingswindow.h"
+#include <QApplication>
+#include <QCloseEvent>
 
-// QObject::connect(sender,
-//                  &Sender::eventPerformed,
-//                  receiver,
-//                  &Receiver::on_eventPerformed);
-MainWindow::MainWindow(QWidget *parent)
+MainWindow::MainWindow(QWidget * parent)
     : QMainWindow(parent), ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
 
-    //add ptr to pages
+    //pages (reparented into the stacked widget below) and the sandbox, all owned by this window
     settings_page = new SettingsWindow;
     info_page = new InfoWindow;
-    sandbox_page = new SandboxWindow;
+    sandbox_page = new SandboxWindow(this);
 
-    //add pages for buttons
     ui->stackedWidget->insertWidget(1, info_page);
     ui->stackedWidget->insertWidget(2, settings_page);
 
     //set to home page
     ui->stackedWidget->setCurrentIndex(0);
 
-    //controls for main page navigation (to - from)
-    //the consensus is to use a lambda, but i think the original way is more readable.
-    //not gonna make a function for it though so it stays like this for now.
+    //pages -> back to the home page
     QObject::connect(settings_page, &SettingsWindow::go_back, this,
-                     [this] {ui->stackedWidget->setCurrentIndex(0);});
+                     [this] { ui->stackedWidget->setCurrentIndex(0); });
     QObject::connect(info_page, &InfoWindow::go_back, this,
-                     [this] {ui->stackedWidget->setCurrentIndex(0);});
-    QObject::connect(this, &MainWindow::on_sandbox_button_clicked,
-                     sandbox_page, &SandboxWindow::show_window);
+                     [this] { ui->stackedWidget->setCurrentIndex(0); });
 }
 
 MainWindow::~MainWindow()
@@ -41,7 +39,19 @@ MainWindow::~MainWindow()
     delete ui;
 }
 
+void MainWindow::closeEvent(QCloseEvent * event)
+{
+    QMainWindow::closeEvent(event);
+    if (event->isAccepted())
+        QApplication::quit();
+}
+
 //main window vertical button layout func defs
+void MainWindow::on_sandbox_button_clicked()
+{
+    sandbox_page->show_window();
+}
+
 void MainWindow::on_info_button_clicked()
 {
     ui->stackedWidget->setCurrentIndex(1);
@@ -54,7 +64,5 @@ void MainWindow::on_settings_button_clicked()
 
 void MainWindow::on_quit_button_clicked()
 {
-    this->close();
+    close();
 }
-
-

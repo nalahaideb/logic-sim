@@ -1,102 +1,86 @@
-#cmake_minimum_required(VERSION 3.16)
 cmake_minimum_required(VERSION 3.21)
 
 project(logiSYN VERSION 0.1 LANGUAGES CXX)
 
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# ---------------------------------------------------------------------------
+# Core simulator (repository root): built as the logicsim_core library
+# ---------------------------------------------------------------------------
 set(LOGICSIM_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "Core logicsim project root")
-
 set(LOGICSIM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-
-
 add_subdirectory(${LOGICSIM_ROOT} ${CMAKE_CURRENT_BINARY_DIR}/logicsim_core_build EXCLUDE_FROM_ALL)
 
+# Qt code generators only for the frontend below (set after the core so its targets don't get them)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-find_package(Qt6 REQUIRED COMPONENTS Widgets Qml Quick QuickControls2)
-find_package(Qt6 6.7 REQUIRED COMPONENTS Widgets Quick QuickWidgets)
-find_package(Qt6 REQUIRED COMPONENTS Core)
-find_package(Qt6 REQUIRED COMPONENTS Core)
-qt_standard_project_setup(REQUIRES 6.5)
 
-set(QT_VERSION_MAJOR ${Qt6_VERSION_MAJOR})
-set(QT_VERSION ${Qt6_VERSION})
+find_package(Qt6 6.7 REQUIRED COMPONENTS Core Widgets Qml Quick QuickControls2)
+qt_standard_project_setup(REQUIRES 6.7)
 
-set(PROJECT_SOURCES
-        main.cpp
-        mainwindow.cpp
-        mainwindow.h
-        mainwindow.ui
-        infowindow.h infowindow.cpp infowindow.ui
-        settingswindow.h settingswindow.cpp settingswindow.ui
-        sandboxwindow.h sandboxwindow.cpp
+option(LOGISYN_BUILD_TESTS "Build the logiSYN frontend tests (run them with ctest)" OFF)
 
-        #logic sim sources (wrappers only)
-)
+# custom circuits are saved as <name>.json in this folder (created on first save).
+# Override at run time with the LOGISYN_CIRCUITS_DIR environment variable (e.g. a Docker volume).
+set(LOGISYN_CIRCUITS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/circuits" CACHE PATH "Default folder for custom circuit files")
 
-if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
-    qt_add_executable(logiSYN
-        MANUAL_FINALIZATION
-        ${PROJECT_SOURCES}
-    )
+# ---------------------------------------------------------------------------
+# logisyn_sandbox: the Sandbox window (QML module "logic_sim") and the C++ behind it.
+# A static library so the app and the tests link exactly the same code.
+# ---------------------------------------------------------------------------
+qt_add_library(logisyn_sandbox STATIC)
 
-else()
-    if(ANDROID)
-        add_library(logiSYN SHARED
-            ${PROJECT_SOURCES}
-        )
-# Define properties for Android with Qt 5 after find_package() calls as:
-#    set(ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android")
-    else()
-        find_package(Qt5 REQUIRED COMPONENTS Core)
-
-        add_executable(logiSYN
-            ${PROJECT_SOURCES}
-            infowindow.h infowindow.cpp infowindow.ui
-            settingswindow.h settingswindow.cpp settingswindow.ui
-            Sandbox.qml
-            sandboxwindow.h sandboxwindow.cpp
-
-            #logic simulator sources
-            # logiSYN/include/
-            # logiSYN/src/
-        )
-    endif()
-endif()
-
-target_link_libraries(logiSYN PRIVATE
-    Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickWidgets
-    logicsim_core   #core simulator library target
-)
-target_link_libraries(logiSYN PRIVATE Qt6::Core)
-target_link_libraries(logiSYN PRIVATE Qt6::Core)
-
-target_include_directories(logiSYN PRIVATE ${LOGICSIM_ROOT}/include)
-
-qt_add_qml_module(logiSYN
+qt_add_qml_module(logisyn_sandbox
     URI logic_sim
-    # SOURCES ../../src/Simulator.cpp
-    # SOURCES ../../src/BuiltinGate.cpp ../../src/main.cpp ../../src/Clock.cpp ../../src/Module.cpp ../../src/EventQueue.cpp ../../src/Net.cpp ../../src/FlipFlop.cpp ../../src/Simulator.cpp ../../src/Gate.cpp ../../src/VcdWriter.cpp ../../src/Latch.cpp
-    # SOURCES ../../include/BuiltinGate.h ../../include/Clock.h ../../include/Input.h ../../include/Latch.h ../../include/Event.h ../../include/Module.h ../../include/VcdWriter.h ../../include/EventQueue.h ../../include/FlipFlop.h ../../include/Net.h ../../include/Simulator.h ../../include/Gate.h ../../include/Types.h
-    #SOURCES
-    #RESOURCES
+    VERSION 1.0
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/logic_sim   # = URI, so qmllint / qmlls find it
     QML_FILES
-        Sandbox.qml
-        SOURCES simwrapper.h simwrapper.cpp
-        SOURCES gatewrapper.h gatewrapper.cpp
-        SOURCES input_wrapper.h
-        SOURCES storage_wrapper.h
-        SOURCES lazyevaluator.h lazyevaluator.cpp
+        Sandbox.qml         # the window: state, all logic (C++ calls into it), the board
+        Part.qml            # one placed part / palette icon
+        GatePalette.qml     # sidebar sections and tiles
+        SettingsBox.qml     # selected part's settings
+        ZoomBar.qml         # zoom controls
+        SandboxToolbar.qml  # mode / editor buttons
+        geometry.js         # wire routing maths
+        parts.js            # part catalogue (pins, defaults)
+    SOURCES
+        sandboxwindow.h sandboxwindow.cpp
+        simwrapper.h simwrapper.cpp
+        gatewrapper.h gatewrapper.cpp
+        lazyevaluator.h lazyevaluator.cpp
+        customlibrary.h customlibrary.cpp
+        input_wrapper.h
+        component_wrapper.h
+        storage_wrapper.h   # compatibility alias for component_wrapper.h
 )
 
+target_include_directories(logisyn_sandbox PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${LOGICSIM_ROOT}/include
+)
+target_link_libraries(logisyn_sandbox PUBLIC
+    Qt6::Core Qt6::Qml Qt6::Quick Qt6::QuickControls2
+    logicsim_core   # core simulator library target
+)
+target_compile_definitions(logisyn_sandbox PRIVATE LOGISYN_DEFAULT_CIRCUITS_DIR="${LOGISYN_CIRCUITS_DIR}")
 
-if(${QT_VERSION} VERSION_LESS 6.1.0)
-  set(BUNDLE_ID_OPTION MACOSX_BUNDLE_GUI_IDENTIFIER com.example.logiSYN)
-endif()
+# ---------------------------------------------------------------------------
+# logiSYN: the application (widget pages + main), links the sandbox module
+# ---------------------------------------------------------------------------
+qt_add_executable(logiSYN
+    MANUAL_FINALIZATION
+    main.cpp
+    mainwindow.h mainwindow.cpp mainwindow.ui
+    infowindow.h infowindow.cpp infowindow.ui
+    settingswindow.h settingswindow.cpp settingswindow.ui
+)
+
+# logisyn_sandboxplugin = the static QML plugin of the module (imported in main.cpp)
+target_link_libraries(logiSYN PRIVATE Qt6::Widgets logisyn_sandbox logisyn_sandboxplugin)
+
 set_target_properties(logiSYN PROPERTIES
-    ${BUNDLE_ID_OPTION}
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
     MACOSX_BUNDLE TRUE
@@ -110,6 +94,9 @@ install(TARGETS logiSYN
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-if(QT_VERSION_MAJOR EQUAL 6)
-    qt_finalize_executable(logiSYN)
+qt_finalize_executable(logiSYN)
+
+if(LOGISYN_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
 endif()

@@ -1,3 +1,8 @@
+/**
+ * @file gatewrapper.h
+ * @brief Carrier for one BuiltinGate from the canvas.
+ */
+
 #ifndef GATEWRAPPER_H
 #define GATEWRAPPER_H
 #include <string>
@@ -5,9 +10,13 @@
 #include "Net.h"
 #include "BuiltinGate.h"
 
-//ONLY FOR "BuiltinGate" CLASS FROM LOGIC-SIM, SEE "CircuitWrapper"
-//FOR USER-DEFINED GATE COLLECTIONS
-//plain data carrier (QML -> SimWrapper), not a QObject / QML type
+/**
+ * @class GateWrapper
+ * @brief Plain data carrier (QML -> SimWrapper) for one BuiltinGate: and, or, nand, ...
+ *
+ * Only for the core's BuiltinGate class. Other parts use ComponentWrapper
+ * (component_wrapper.h); custom circuits use CustomLibrary. Not a QObject / QML type.
+ */
 class GateWrapper
 {
 public:
@@ -18,15 +27,13 @@ public:
     std::vector< Net * > get_inputs() const;
     std::vector< Net * > get_outputs() const;
     std::string get_name() const;
-    uint32_t get_id() const;
     BuiltinGate::Type get_type() const;
+    /// Lower-case Verilog keyword of the type (@c "nand"), for messages.
     std::string get_type_str() const;
-    void set_id(const uint32_t id);
 private:
     std::vector< Net * > input_wires;
     std::vector< Net * > output_wires;
     std::string name;
-    uint32_t id_ = 0;
     BuiltinGate::Type type;
 };
 

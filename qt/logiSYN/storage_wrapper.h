@@ -1,17 +1,12 @@
+/**
+ * @file storage_wrapper.h
+ * @brief Compatibility alias: the wrapper now carries every non-BuiltinGate part.
+ * @deprecated Include component_wrapper.h and use ComponentWrapper.
+ */
+
 #ifndef STORAGE_WRAPPER_H
 #define STORAGE_WRAPPER_H
-#include <string>
-#include <vector>
-#include "Net.h"
-
-//for carrying flip-flop / latch data from QML -> QT (see FlipFlop.h / Latch.h for pin order)
-struct StorageWrapper
-{
-    //"dff" inputs = (inputs {D, CLK})
-    //"latch" inputs = (inputs {D, EN})
-    //outputs {Q, QN}
-    std::string kind;
-    std::vector< Net * > inputs;
-    std::vector< Net * > outputs;
-};
+#include "component_wrapper.h"
+/// Old name of ComponentWrapper.
+using StorageWrapper = ComponentWrapper;
 #endif // STORAGE_WRAPPER_H

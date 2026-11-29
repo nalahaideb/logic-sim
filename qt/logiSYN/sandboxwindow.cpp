@@ -1,40 +1,40 @@
-#include "sandboxwindow.h"
-#include "gatewrapper.h"
-#include "lazyevaluator.h"
-#include <QJSValue>
+/**
+ * @file sandboxwindow.cpp
+ * @brief SandboxWindow: QML signal handlers, preview, submit and the custom circuit editor.
+ */
 
+#include "sandboxwindow.h"
+#include <QJSValue>
+#include <QQmlComponent>
+#include <QQmlEngine>
 
 //===========================================================================
 /*
     TODO:
-    [] add custom circuit init function, add a method of storing them / computing truth tables
+    [] truth tables for custom circuits
 */
 //===========================================================================
 
 namespace
 {
-    //values returned from QML functions arrive as QJSValue,
-    //unwrap to plain QVariantList / QVariantMap
+    /// Values from QML (function results, signal arguments) may arrive as QJSValue:
+    /// unwraps them to plain QVariantList / QVariantMap; anything else is returned as is.
     QVariant unwrap(const QVariant & v)
     {
         if (v.metaType() == QMetaType::fromType< QJSValue >())
             return v.value< QJSValue >().toVariant();
         return v;
     }
-
-    //canvas kinds that are flip-flops / latches -> lower-case storage kind, "" otherwise
-    std::string storage_kind(const QString & kind)
-    {
-        if (kind == "DFF")
-            return "dff";
-        if (kind == "LATCH")
-            return "latch";
-        return "";
-    }
 }
 
 SandboxWindow::SandboxWindow(QObject * parent) : QObject(parent)
 {
+}
+
+SandboxWindow::~SandboxWindow()
+{
+    //the editor window is created by open_editor with C++ ownership and no parent
+    delete m_editor;
 }
 
 void SandboxWindow::show_window()
@@ -66,7 +66,13 @@ void SandboxWindow::show_window()
                 this,     SLOT(input_toggled(QString,bool)));
         connect(m_window, SIGNAL(step_requested()), this, SLOT(step_requested()));
         connect(m_window, SIGNAL(layout_changed()), this, SLOT(layout_changed_received()));
-        run_preview();
+        connect(m_window, SIGNAL(edit_circuit(QString)), this, SLOT(edit_circuit_received(QString)));
+        connect(m_window, SIGNAL(delete_circuit(QString)), this, SLOT(delete_circuit_received(QString)));
+
+        //custom circuits saved on disk -> "Custom" palette section
+        library_.load_all();
+        push_library(m_window);
+        run_preview(m_window);
     }
     //only call if minimized
     if (m_window->windowStates() & Qt::WindowMinimized)
@@ -82,19 +88,148 @@ void SandboxWindow::show_window()
 //===========================================================================
 void SandboxWindow::custom_circuit_received()
 {
-    qDebug() << "test button circuit received";
+    open_editor(QString());
 }
 
-void SandboxWindow::submit_received(const QVariant & nets, const QVariant & gates,
-                                    const QVariant & inputs, const QVariant & outputs,
+void SandboxWindow::edit_circuit_received(const QString & name)
+{
+    if (!library_.contains(name))
+    {
+        show_message(m_window, "No custom circuit called \"" + name + "\".");
+        return;
+    }
+    open_editor(name);
+}
+
+void SandboxWindow::delete_circuit_received(const QString & name)
+{
+    const QString problem = library_.remove(name);
+    if (!problem.isEmpty())
+    {
+        show_message(m_window, problem);
+        return;
+    }
+    push_library(m_window);
+    show_message(m_window, "Deleted \"" + name + "\".");
+}
+
+//===========================================================================
+// custom circuit editor: a second Sandbox.qml window in editor mode
+//===========================================================================
+void SandboxWindow::open_editor(const QString & name)
+{
+    if (m_editor)
+    {
+        m_editor->raise();
+        m_editor->requestActivate();
+        return;
+    }
+
+    QQmlComponent component(&m_engine, "logic_sim", "Sandbox");
+    QObject * obj = component.createWithInitialProperties({ { "editorMode", true }, { "editName", name } });
+    m_editor = qobject_cast< QQuickWindow * >(obj);
+    if (!m_editor)
+    {
+        qWarning() << "[SandboxWindow::open_editor]: cannot create the editor" << component.errorString();
+        delete obj;
+        return;
+    }
+    QQmlEngine::setObjectOwnership(m_editor, QQmlEngine::CppOwnership);
+    editing_ = name;
+
+    connect(m_editor, SIGNAL(editor_done(QString,QVariant,QVariant,QVariant,QVariant)),
+            this,     SLOT(editor_done_received(QString,QVariant,QVariant,QVariant,QVariant)));
+    connect(m_editor, SIGNAL(editor_cancel()), this, SLOT(editor_cancel_received()));
+    connect(m_editor, SIGNAL(layout_changed()), this, SLOT(editor_preview()));
+    connect(m_editor, SIGNAL(input_toggled(QString,bool)), this, SLOT(editor_preview()));
+
+    push_library(m_editor);
+    if (!name.isEmpty())
+        QMetaObject::invokeMethod(m_editor, "importLayout",
+                                  Q_ARG(QVariant, library_.get(name).value("layout")));
+    run_preview(m_editor);
+    m_editor->show();
+    m_editor->raise();
+    m_editor->requestActivate();
+}
+
+void SandboxWindow::close_editor()
+{
+    if (!m_editor)
+        return;
+    QQuickWindow * w = m_editor;
+    m_editor = nullptr;
+    editing_.clear();
+    w->hide();
+    w->deleteLater();
+}
+
+void SandboxWindow::editor_done_received(const QString & name, const QVariant & inputs,
+                                         const QVariant & outputs, const QVariant & netlist,
+                                         const QVariant & layout)
+{
+    QVariantMap def;
+    def["name"] = name;
+    def["inputs"] = unwrap(inputs).toList();
+    def["outputs"] = unwrap(outputs).toList();
+    def["netlist"] = unwrap(netlist).toMap();
+    def["layout"] = unwrap(layout).toMap();
+
+    const QString problem = library_.save(def, editing_);
+    if (!problem.isEmpty())
+    {
+        show_message(m_editor, problem);
+        return;
+    }
+    close_editor();
+
+    //placed copies follow the new ports (Sandbox.qml re-points wires by port name)
+    push_library(m_window);
+    built_ = false;
+    run_preview(m_window);
+    show_message(m_window, "Saved \"" + name + "\" to " + CustomLibrary::circuits_dir());
+}
+
+void SandboxWindow::editor_cancel_received()
+{
+    close_editor();
+}
+
+void SandboxWindow::editor_preview()
+{
+    run_preview(m_editor);
+}
+
+void SandboxWindow::push_library(QQuickWindow * w)
+{
+    if (!w)
+        return;
+    QMetaObject::invokeMethod(w, "setCustomLibrary",
+                              Q_ARG(QVariant, library_.library_for_qml()),
+                              Q_ARG(QVariant, CustomLibrary::circuits_dir()));
+}
+
+void SandboxWindow::show_message(QQuickWindow * w, const QString & text)
+{
+    if (w)
+        QMetaObject::invokeMethod(w, "showMessage", Q_ARG(QVariant, text));
+}
+
+void SandboxWindow::submit_received(const QVariant & nets_in, const QVariant & gates_in,
+                                    const QVariant & inputs_in, const QVariant & outputs_in,
                                     const QString & mode)
 {
+    //QML arrays may arrive as QJSValue: unwrap once, everything below sees plain lists / maps
+    const QVariant nets = unwrap(nets_in), gates = unwrap(gates_in);
+    const QVariant inputs = unwrap(inputs_in), outputs = unwrap(outputs_in);
+
     //clear entire sim on each submit for fresh computation
     sim.clear();
     //nets first, gates, inputs and outputs look their nets up by name
     sim.add_nets(nets.toStringList());
     sim.add_gates(wrap_gates(gates));
-    sim.add_storage(wrap_storage(gates));
+    sim.add_components(wrap_components(gates));
+    add_custom_parts(gates);
     sim.add_inputs(construct_inputs(inputs));
     sim.add_outputs(construct_outputs(outputs));
 
@@ -119,7 +254,7 @@ void SandboxWindow::input_toggled(const QString & name, bool value)
     if (!built_)
     {
         //no submitted circuit yet, itll just compute guaranteed values on the canvas
-        run_preview();
+        run_preview(m_window);
         return;
     }
     sim.set_input(name.toStdString(), value);
@@ -142,17 +277,18 @@ void SandboxWindow::layout_changed_received()
     //submitted circuit no longer matches the canvas,
     //sim will fall back to lazy evaluation
     built_ = false;
-    run_preview();
+    run_preview(m_window);
 }
 
-//lazy evaluator that computes guaranteed (non-oscillating) circuits / gates
-void SandboxWindow::run_preview()
+//lazy evaluator that computes guaranteed (non-oscillating) circuits / gates,
+//for the sandbox or the custom circuit editor (whichever window `w` is)
+void SandboxWindow::run_preview(QQuickWindow * w)
 {
-    if (!m_window)
+    if (!w)
         return;
 
     QVariant ret;
-    if (!QMetaObject::invokeMethod(m_window, "getNetlist", Q_RETURN_ARG(QVariant, ret)))
+    if (!QMetaObject::invokeMethod(w, "getNetlist", Q_RETURN_ARG(QVariant, ret)))
     {
         qWarning("[SandboxWindow::run_preview]: Sandbox.qml has no getNetlist()");
         return;
@@ -162,20 +298,22 @@ void SandboxWindow::run_preview()
     std::vector< std::string > nets;
     for (const auto & n : netlist["nets"].toStringList())
         nets.push_back(n.toStdString());
+    const std::size_t canvas_nets = nets.size();
 
     std::vector< LazyGate > gates;
+    int custom_index = 0;
     for (const QVariant & v : netlist["gates"].toList())
     {
-        const QVariantMap m = v.toMap();
-        const QString kind = m["type"].toString();
-        LazyGate g;
-        const std::string storage = storage_kind(kind);
-        g.kind = storage.empty() ? kind.toLower().toStdString() : storage;
-        for (const auto & n : m["inputs"].toStringList())
-            g.inputs.push_back(n.toStdString());
-        for (const auto & n : m["outputs"].toStringList())
-            g.outputs.push_back(n.toStdString());
-        gates.push_back(std::move(g));
+        const QVariantMap m = unwrap(v).toMap();
+        if (m["type"].toString() == "CUSTOM")
+        {
+            //expanded into its gates; inner nets get a private prefix
+            const std::string prefix = m["params"].toMap()["name"].toString().toStdString()
+                                       + std::to_string(custom_index++);
+            library_.flatten(m, prefix, gates, nets);
+            continue;
+        }
+        gates.push_back(CustomLibrary::lazy_gate(m, [](const QString & n) { return n.toStdString(); }));
     }
 
     std::vector< std::pair< std::string, bool > > inputs;
@@ -191,9 +329,14 @@ void SandboxWindow::run_preview()
         return QString("?");
     };
 
+    //only the canvas nets (not the nets inside custom parts)
     QVariantMap net_values;
-    for (const auto & [name, v] : values)
-        net_values.insert(QString::fromStdString(name), to_string(v));
+    for (std::size_t i = 0; i < canvas_nets; ++i)
+    {
+        auto it = values.find(nets[i]);
+        net_values.insert(QString::fromStdString(nets[i]),
+                          to_string(it == values.end() ? LogicValue::UNKNOWN : it->second));
+    }
 
     QVariantMap output_values;
     for (const auto & [label, net] : construct_outputs(netlist["outputs"]))
@@ -203,7 +346,7 @@ void SandboxWindow::run_preview()
                              to_string(it == values.end() ? LogicValue::UNKNOWN : it->second));
     }
 
-    QMetaObject::invokeMethod(m_window, "applySimState",
+    QMetaObject::invokeMethod(w, "applySimState",
                               Q_ARG(QVariant, net_values),
                               Q_ARG(QVariant, output_values),
                               Q_ARG(QVariant, QString()),
@@ -260,8 +403,8 @@ std::vector< GateWrapper > SandboxWindow::wrap_gates(const QVariant & gates) con
     {
         const QVariantMap m = v.toMap();
         const QString kind = m["type"].toString();
-        if (!storage_kind(kind).empty())
-            continue;   //handled by wrap_storage
+        if (!CustomLibrary::component_kind(kind).empty() || kind == "CUSTOM")
+            continue;   //handled by wrap_components / add_custom_parts
 
         const std::optional< BuiltinGate::Type > type = get_type(kind);
         if (!type)
@@ -283,23 +426,25 @@ std::vector< GateWrapper > SandboxWindow::wrap_gates(const QVariant & gates) con
     return sim_gates;
 }
 
-//flip-flops / latches, called after insertion of nets like wrap_gates
-std::vector< StorageWrapper > SandboxWindow::wrap_storage(const QVariant & gates) const
+//flip-flops, latches and complex components, called after insertion of nets like wrap_gates
+std::vector< ComponentWrapper > SandboxWindow::wrap_components(const QVariant & gates) const
 {
-    std::vector< StorageWrapper > ret;
+    std::vector< ComponentWrapper > ret;
     for (const QVariant & v : gates.toList())
     {
         const QVariantMap m = v.toMap();
-        const std::string kind = storage_kind(m["type"].toString());
+        const std::string kind = CustomLibrary::component_kind(m["type"].toString());
         if (kind.empty())
             continue;
 
-        StorageWrapper s{ kind,
-                          resolve_nets(m["inputs"].toStringList()),
-                          resolve_nets(m["outputs"].toStringList()) };
+        ComponentWrapper s;
+        s.kind = kind;
+        s.inputs = resolve_nets(m["inputs"].toStringList());
+        s.outputs = resolve_nets(m["outputs"].toStringList());
+        CustomLibrary::read_params(unwrap(m["params"]).toMap(), s);
         if (s.inputs.empty() || s.outputs.empty())
         {
-            qWarning() << "[SandboxWindow::wrap_storage]: skipping" << m["type"].toString()
+            qWarning() << "[SandboxWindow::wrap_components]: skipping" << m["type"].toString()
                        << "with unresolved pins";
             continue;
         }
@@ -338,4 +483,33 @@ SandboxWindow::construct_outputs(const QVariant & outputs) const
 std::optional< BuiltinGate::Type > SandboxWindow::get_type(const QString & kind) const
 {
     return BuiltinGate::typeFromName(kind.toLower().toStdString());
+}
+
+//custom circuits: each CUSTOM entry becomes Simulator::instantiate of its core Module.
+//Ports are bound by name ("pins"), unwired ones are nullptr (unconnected).
+void SandboxWindow::add_custom_parts(const QVariant & gates)
+{
+    int k = 0;
+    for (const QVariant & v : gates.toList())
+    {
+        const QVariantMap m = unwrap(v).toMap();
+        if (m["type"].toString() != "CUSTOM")
+            continue;
+        const QString name = m["params"].toMap()["name"].toString();
+        const QVariantMap pins = m["pins"].toMap();
+        try
+        {
+            const auto module = library_.module(name);
+            std::vector< Net * > ins, outs;
+            for (const QString & port : library_.input_ports(name))
+                ins.push_back(sim.find_net(pins.value(port).toString().toStdString()));
+            for (const QString & port : library_.output_ports(name))
+                outs.push_back(sim.find_net(pins.value(port).toString().toStdString()));
+            sim.add_instance(*module, ins, outs, name.toStdString() + std::to_string(k++));
+        }
+        catch (const std::exception & e)
+        {
+            qWarning() << "[SandboxWindow::add_custom_parts]:" << name << e.what();
+        }
+    }
 }

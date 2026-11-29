@@ -1,3 +1,8 @@
+/**
+ * @file infowindow.h
+ * @brief The Info page of the start menu.
+ */
+
 #ifndef INFOWINDOW_H
 #define INFOWINDOW_H
 
@@ -8,6 +13,10 @@ namespace Ui
     class InfoWindow;
 }
 
+/**
+ * @class InfoWindow
+ * @brief The Info page of the start menu. Shown inside MainWindow's stacked widget.
+ */
 class InfoWindow : public QDialog
 {
     Q_OBJECT
@@ -17,6 +26,7 @@ public:
     ~InfoWindow();
 
 signals:
+    /// OK pressed: MainWindow switches back to the home page.
     void go_back();
 
 private slots:

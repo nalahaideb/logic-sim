@@ -1,3 +1,8 @@
+/**
+ * @file infowindow.cpp
+ * @brief InfoWindow: the Info page.
+ */
+
 #include "infowindow.h"
 #include "ui_infowindow.h"
 #include <QDebug>
