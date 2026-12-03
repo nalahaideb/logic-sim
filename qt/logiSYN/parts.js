@@ -15,6 +15,10 @@ function defaultParams(kind)
     case "SHIFTER":  return { op: "SLL", size: 4 }
     case "REGISTER": return { size: 4, falling: false }
     case "CUSTOM":   return { name: "" }
+    case "INPUT": case "OUTPUT":
+        return { bits: 1 }
+    case "SPLITTER": case "MERGER":
+        return { bits: 8 }
     case "DFF": case "TFF": case "JKFF": case "SRFF":
         return { falling: false, setReset: false }
     default:         return {}
@@ -44,23 +48,28 @@ function numbered(prefix, n)
  * @param kind    Part kind ("AND", "ADDER", "CUSTOM", ...).
  * @param params  Its settings; missing ones get defaultParams(kind).
  * @param library Custom circuits (Sandbox.qml customLibrary), for CUSTOM parts.
- * @return <tt>{ ins, outs, title, box, width, height, params }</tt>: pin labels in the core's pin
- *         order, @c box for labelled-box parts, @c terminal for INPUT / OUTPUT, and the merged settings.
+ * @return <tt>{ ins, outs, inWidths, outWidths, title, box, width, height, params }</tt>: pin labels in
+ *         the core's pin order and each pin's width in bits (1 except INPUT / OUTPUT / SPLITTER / MERGER buses and
+ *         custom bus ports), @c box for labelled-box parts, @c terminal for INPUT / OUTPUT, and the merged settings.
  */
 function partSpec(kind, params, library)
 {
     var p = Object.assign(defaultParams(kind), params || {})
-    var ins, outs, title
+    var ins, outs, title, inWidths, outWidths
+    var pitch = (kind === "SPLITTER" || kind === "MERGER") ? 14 : 20       // vertical distance between pins
     switch (kind)
     {
-    case "INPUT":
-        return { ins: [], outs: ["Y"], title: "", box: false, terminal: true, width: 60, height: 36, params: p }
-    case "OUTPUT":
-        return { ins: ["A"], outs: [], title: "", box: false, terminal: true, width: 60, height: 36, params: p }
+    case "INPUT": case "OUTPUT":
+        // one pin, p.bits wide; wider box for the decimal value of a bus
+        var digits = String(Math.pow(2, p.bits) - 1).length
+        return { ins: kind === "OUTPUT" ? ["A"] : [], outs: kind === "INPUT" ? ["Y"] : [],
+                 inWidths: kind === "OUTPUT" ? [p.bits] : [], outWidths: kind === "INPUT" ? [p.bits] : [],
+                 title: "", box: false, terminal: true,
+                 width: p.bits === 1 ? 60 : Math.max(80, 60 + 8 * digits), height: 36, params: p }
     case "NOT": case "BUF":
-        return { ins: ["A"], outs: ["Y"], title: kind, box: false, width: 80, height: 50, params: p }
+        return { ins: ["A"], outs: ["Y"], inWidths: [1], outWidths: [1], title: kind, box: false, width: 80, height: 50, params: p }
     case "AND": case "NAND": case "OR": case "NOR": case "XOR": case "XNOR":
-        return { ins: ["A", "B"], outs: ["Y"], title: kind, box: false, width: 80, height: 50, params: p }
+        return { ins: ["A", "B"], outs: ["Y"], inWidths: [1, 1], outWidths: [1], title: kind, box: false, width: 80, height: 50, params: p }
     case "ADDER":       // {A0..An-1, B0..Bn-1, CIN} -> {S0..Sn-1, COUT}
         ins = numbered("A", p.size).concat(numbered("B", p.size), ["CIN"])
         outs = numbered("S", p.size).concat(["COUT"])
@@ -100,7 +109,23 @@ function partSpec(kind, params, library)
         var def = library ? library[p.name] : undefined
         ins = def ? def.inputs.slice() : []
         outs = def ? def.outputs.slice() : []
+        if (def && def.inputWidths)
+            inWidths = def.inputWidths.slice()
+        if (def && def.outputWidths)
+            outWidths = def.outputWidths.slice()
         title = p.name !== "" ? p.name : "?"
+        break
+    case "SPLITTER":    // bus D (p.bits wide) <-> D0..D(n-1): only joins nets, no simulator part
+        ins = ["D"]
+        inWidths = [p.bits]
+        outs = numbered("D", p.bits)
+        title = "SPLIT " + p.bits
+        break
+    case "MERGER":      // D0..D(n-1) -> bus D (p.bits wide): the splitter's mirror image, also only joins nets
+        ins = numbered("D", p.bits)
+        outs = ["D"]
+        outWidths = [p.bits]
+        title = "MERGE " + p.bits
         break
     case "LATCH":       // {D, EN} -> {Q, QN}
         ins = ["D", "EN"]
@@ -108,13 +133,91 @@ function partSpec(kind, params, library)
         title = "LATCH"
         break
     default:
-        return { ins: [], outs: [], title: kind, box: true, width: 100, height: 70, params: p }
+        return { ins: [], outs: [], inWidths: [], outWidths: [], title: kind, box: true, width: 100, height: 70, params: p }
     }
 
-    // box size: room for every pin (20px apart) and for both label columns plus the title
+    // box size: room for every pin (`pitch` apart) and for both label columns plus the title
     var longest = function(a) { var m = 0; for (var j = 0; j < a.length; ++j) m = Math.max(m, a[j].length); return m }
-    var height = Math.max(70, 20 * (Math.max(ins.length, outs.length) + 1))
+    var height = Math.max(70, pitch * (Math.max(ins.length, outs.length) + 1))
     var width = Math.max(100, 24 + 7 * longest(ins) + 7 * longest(outs) + 8 * title.length + 20)
     return { ins: ins, outs: outs, title: title, box: true,
+             inWidths: inWidths || ins.map(function() { return 1 }),
+             outWidths: outWidths || outs.map(function() { return 1 }),
              width: Math.ceil(width / 10) * 10, height: Math.ceil(height / 10) * 10, params: p }
+}
+
+// ---------------------------------------------------------------------------
+// Display helpers (hover info window)
+// ---------------------------------------------------------------------------
+
+/**
+ * @brief One line on what a complex part does, with its settings.
+ * @param kind    Part kind.
+ * @param params  Its settings (missing ones get defaultParams(kind)).
+ * @param library Custom circuits, for CUSTOM parts.
+ * @return The description; empty for kinds without one (simple gates, INPUT, OUTPUT).
+ */
+function describe(kind, params, library)
+{
+    var p = Object.assign(defaultParams(kind), params || {})
+    var edge = (p.falling ? "falling" : "rising") + " clock edge"
+    var setReset = p.setReset ? "; SET / RESET force Q at once" : ""
+    switch (kind)
+    {
+    case "ADDER":    return p.size + "-bit adder: S = A + B + CIN, COUT = carry out"
+    case "MUX":      return p.width + ":1 mux, " + p.bits + (p.bits === 1 ? " bit" : " bits") + " wide: Y = D[S]"
+    case "SHIFTER":
+        var ops = { SLL: "shift left (zeros in)", SRL: "shift right (zeros in)",
+                    SRA: "shift right arithmetic (sign kept)", ROL: "rotate left", ROR: "rotate right" }
+        return p.op + ": " + ops[p.op] + " of D by S, " + p.size + " bits"
+    case "REGISTER": return p.size + "-bit register: loads D on the " + edge + " while EN; RESET clears; OE off releases Q"
+    case "DFF":      return "D flip-flop: Q = D on the " + edge + setReset
+    case "TFF":      return "T flip-flop: Q toggles on the " + edge + " while T = 1" + setReset
+    case "JKFF":     return "JK flip-flop on the " + edge + ": J sets, K resets, both toggle" + setReset
+    case "SRFF":     return "SR flip-flop on the " + edge + ": S sets, R resets" + setReset
+    case "LATCH":    return "D latch: Q follows D while EN = 1, holds otherwise"
+    case "SPLITTER": return p.bits + "-bit bus D \u2194 single bits D0 (least significant) \u2026 D" + (p.bits - 1)
+                            + "; works both ways (split or join)"
+    case "MERGER":   return "single bits D0 (least significant) \u2026 D" + (p.bits - 1) + " \u2192 " + p.bits
+                            + "-bit bus D; works both ways (join or split)"
+    case "CUSTOM":
+        var def = library ? library[p.name] : undefined
+        return def ? "Custom circuit: " + def.inputs.join(", ") + " → " + def.outputs.join(", ")
+                   : "Custom circuit (not in the library)"
+    default:         return ""
+    }
+}
+
+/**
+ * @brief What a custom circuit contains, as counts: "2 × half_adder, 1 × OR".
+ * @return Most frequent first; empty if the library doesn't list its parts.
+ */
+function contentsOf(name, library)
+{
+    var parts = library && library[name] ? library[name].parts : undefined
+    if (!parts)
+        return ""
+    var names = Object.keys(parts)
+    names.sort(function(a, b) { return parts[b] - parts[a] || (a < b ? -1 : a > b ? 1 : 0) })
+    return names.map(function(n) { return parts[n] + " × " + n }).join(", ")
+}
+
+/**
+ * @brief A net value for display. Ready for multi-bit wires.
+ * @param v One bit ("0", "1", "X", "Z", "?"), a bit string ("1011", MSB first) or an array of bits.
+ * @return The bit as is; several bits as <tt>0b1011 = 11 (0xB)</tt>, or just <tt>0b1?11</tt> when
+ *         not every bit is 0 / 1; "—" when there is no value.
+ */
+function formatValue(v)
+{
+    if (v === undefined || v === null || v === "")
+        return "—"
+    var bits = Array.isArray(v) ? v.map(String) : String(v).split("")
+    if (bits.length === 1)
+        return bits[0]
+    var text = "0b" + bits.join("")
+    if (bits.some(function(b) { return b !== "0" && b !== "1" }))
+        return text
+    var n = parseInt(bits.join(""), 2)
+    return text + " = " + n + " (0x" + n.toString(16).toUpperCase() + ")"
 }

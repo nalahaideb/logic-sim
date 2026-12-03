@@ -127,3 +127,28 @@ function segClosest(p, q, x, y)
     var cx = p.x + t * dx, cy = p.y + t * dy
     return { x: cx, y: cy, d: Math.sqrt((cx - x) * (cx - x) + (cy - y) * (cy - y)) }
 }
+
+/**
+ * @brief The point halfway along a route (by length).
+ * @return <tt>{ x, y, horizontal }</tt>: the point and whether its segment is horizontal.
+ */
+function midpoint(pts)
+{
+    var total = 0, k
+    for (k = 1; k < pts.length; ++k)
+        total += Math.abs(pts[k].x - pts[k - 1].x) + Math.abs(pts[k].y - pts[k - 1].y)
+    var half = total / 2
+    for (k = 1; k < pts.length; ++k)
+    {
+        var len = Math.abs(pts[k].x - pts[k - 1].x) + Math.abs(pts[k].y - pts[k - 1].y)
+        if (half <= len && len > 0)
+        {
+            var t = half / len
+            return { x: pts[k - 1].x + (pts[k].x - pts[k - 1].x) * t,
+                     y: pts[k - 1].y + (pts[k].y - pts[k - 1].y) * t,
+                     horizontal: pts[k].y === pts[k - 1].y }
+        }
+        half -= len
+    }
+    return { x: pts[0].x, y: pts[0].y, horizontal: true }
+}

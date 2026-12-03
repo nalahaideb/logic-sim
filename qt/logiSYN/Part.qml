@@ -16,7 +16,7 @@ Item
     property string kind: "AND"
     property var params: ({})        // per-part settings, see defaultParams() / setParams()
     property bool preview: false     // true for the icons in the palette
-    property bool value: false       // INPUT only: the switch position
+    property real value: 0           // INPUT only: 0 / 1, or the bus value (0 .. 2^bits - 1)
     property string level: "?"       // OUTPUT only: "0", "1", "X"... set by sandbox.setOutputs()
     property string label: ""        // INPUT / OUTPUT only
     property int gateId: -1
@@ -26,10 +26,13 @@ Item
     readonly property int inCount: spec.ins.length
     readonly property int outCount: spec.outs.length
     // pins can change only with settings (bits, SET/RESET, ...) or a custom circuit edit
-    readonly property bool resizable: kind === "CUSTOM" || Object.keys(sandbox.defaultParams(kind)).length > 0
-    readonly property bool lit: !preview && (kind === "INPUT" ? value : level === "1")
+    // (INPUT / OUTPUT only change their pin's width, never the pin count)
+    readonly property bool resizable: kind === "CUSTOM" || (!isTerminal && Object.keys(sandbox.defaultParams(kind)).length > 0)
+    readonly property int bits: spec.params.bits || 1     // INPUT / OUTPUT width
+    readonly property bool lit: !preview && bits === 1 && (kind === "INPUT" ? value !== 0 : level === "1")
     readonly property string caption: preview ? (kind === "INPUT" ? "IN" : "OUT")
-                                              : label + " = " + (kind === "INPUT" ? (value ? "1" : "0") : level)
+                                              : label + " = " + (kind === "INPUT" ? String(value)
+                                                                 : bits === 1 ? level : sandbox.decimalOf(level))
     property alias pinRepeater: pins
 
     width: spec.width
@@ -218,15 +221,33 @@ Item
         }
     }
 
-    // simple gate name, inside the body (a Text so it stays sharp when zoomed)
+    // simple gate name, centred in the body (a Text so it stays sharp when zoomed).
+    // Its box spans the body's interior: right of the pin leads (x >= 18) and left of where the
+    // body gets too narrow for the text (the pointed OR tip, the triangle of NOT / BUF); a name
+    // that doesn't fit shrinks (HorizontalFit) instead of running into the pins.
     Text
     {
+        id: nameLabel
+        objectName: "nameLabel"
         visible: !g.isTerminal && !g.isBox
         readonly property bool single: g.kind === "NOT" || g.kind === "BUF"
+        readonly property bool orish: g.kind === "OR" || g.kind === "NOR" || g.kind === "XOR" || g.kind === "XNOR"
         readonly property bool xorish: g.kind === "XOR" || g.kind === "XNOR"
-        // centre of the widest part of the body
-        x: (single ? 20 : (xorish ? 30 : 26)) - width / 2
+        readonly property bool bubble: g.kind === "NAND" || g.kind === "NOR" || g.kind === "XNOR" || g.kind === "NOT"
+        // body geometry, as drawn by `art` above
+        readonly property real bodyLeft: 6 + (xorish ? 6 : 0)
+        readonly property real bodyRight: g.width - 6 - (bubble ? 8 : 0)
+        readonly property real bodyLength: bodyRight - bodyLeft
+        readonly property real boxLeft: Math.max(18, bodyLeft + (orish ? 10 : 4))
+        readonly property real boxRight: single ? bodyLeft + bodyLength * 0.65
+                                    : orish ? bodyRight - bodyLength * 0.25
+                                    : bodyRight - 6
+        x: boxLeft
+        width: boxRight - boxLeft
         anchors.verticalCenter: parent.verticalCenter
+        horizontalAlignment: Text.AlignHCenter
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 7
         text: g.kind
         color: "#e6edf3"
         font.pixelSize: single ? 9 : 10
@@ -308,7 +329,16 @@ Item
         anchors.fill: parent
         enabled: !g.preview
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        hoverEnabled: true          // hover info window for complex parts (sandbox.hoverPart)
         drag.target: (pressedButtons & Qt.RightButton) ? null : g
+
+        onEntered: sandbox.hoverPart(g, mouseX, mouseY)
+        onExited: sandbox.hoverEnd(g)
+        onPositionChanged: (mouse) =>
+        {
+            if (!pressed)
+                sandbox.hoverPart(g, mouse.x, mouse.y)
+        }
         drag.minimumX: 0
         drag.maximumX: sandbox.board.width - g.width
         drag.minimumY: 0
@@ -316,6 +346,7 @@ Item
 
         onPressed: (mouse) =>
         {
+            sandbox.hideHover()
             if (mouse.button === Qt.RightButton)
             {
                 sandbox.deleteGate(g)
@@ -358,6 +389,8 @@ Item
             readonly property int pinIndex: index
             readonly property bool active: index < g.inCount + g.outCount
             readonly property bool isOutput: index >= g.inCount
+            /// Width in bits (1 except bus pins of INPUT / OUTPUT / SPLITTER / MERGER / custom ports).
+            readonly property int bits: !active ? 1 : ((isOutput ? g.spec.outWidths[index - g.inCount] : g.spec.inWidths[index]) || 1)
             // (|| "": bindings can briefly see the new spec before `active` updates)
             readonly property string pinLabel: (!active ? "" : (isOutput ? g.spec.outs[index - g.inCount] : g.spec.ins[index])) || ""
             property bool connected: false                   // set by sandbox.refreshPins()
@@ -367,9 +400,13 @@ Item
             width: 12
             height: 12
             radius: 6
-            color: g.preview ? "#8b949e" : (connected ? sandbox.wireConnected : sandbox.wireDisconnected)
-            border.color: "#1e2127"
-            border.width: 1
+            // 1-bit: white when connected, dull when not; bus: its width colour (dull when not
+            // connected) inside a white ring
+            color: g.preview ? "#8b949e"
+                 : bits > 1 ? (connected ? sandbox.busColor(bits) : sandbox.dull(sandbox.busColor(bits)))
+                 : (connected ? sandbox.wireConnected : sandbox.wireDisconnected)
+            border.color: bits > 1 && !g.preview ? "white" : "#1e2127"
+            border.width: bits > 1 && !g.preview ? 2 : 1
             visible: active
             x: isOutput ? g.width - 6 : -6
             readonly property int sideIndex: isOutput ? index - g.inCount : index
@@ -384,9 +421,10 @@ Item
                 height: 22
                 radius: 11
                 color: "transparent"
-                border.color: sandbox.selectColor
                 border.width: 2
                 visible: sandbox.snapPin === parent
+                // amber: this pin has a different width than the wire / junction being dropped
+                border.color: sandbox.snapOk ? sandbox.selectColor : "#d29922"
             }
 
             // left: draw / pick up a wire (Shift: always a new one); right: delete its wires

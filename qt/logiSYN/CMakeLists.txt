@@ -43,6 +43,8 @@ qt_add_qml_module(logisyn_sandbox
         SettingsBox.qml     # selected part's settings
         ZoomBar.qml         # zoom controls
         SandboxToolbar.qml  # mode / editor buttons
+        HelpPanel.qml       # "?" help: gestures and shortcuts
+        HoverCard.qml       # hover info window (wires, complex parts)
         geometry.js         # wire routing maths
         parts.js            # part catalogue (pins, defaults)
     SOURCES
