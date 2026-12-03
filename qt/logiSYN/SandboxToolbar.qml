@@ -12,12 +12,26 @@ Row
     /// The Sandbox window this belongs to (all state and functions live there).
     required property var sandbox
 
+    id: toolbar
+    objectName: "toolbar"
+    // centred at the top: clear of the vertical scrollbar on the right
     anchors.top: parent.top
-    anchors.right: parent.right
-    anchors.margins: 10
-    anchors.rightMargin: 18
+    anchors.topMargin: 10
+    anchors.horizontalCenter: parent.horizontalCenter
     spacing: 8
     z: 5
+
+    /// True while the help panel is open.
+    readonly property bool helpOpen: helpPanel.opened
+
+    /// Opens / closes the help panel ("?" button, F1).
+    function toggleHelp()
+    {
+        if (helpPanel.opened)
+            helpPanel.close()
+        else
+            helpPanel.open()
+    }
 
     // simulation time / status of the last update
     Text
@@ -26,6 +40,33 @@ Row
         visible: sandbox.simStatus !== ""
         text: (sandbox.simTime !== "" ? "t = " + sandbox.simTime + "  " : "") + sandbox.simStatus
         color: sandbox.simStatus === "oscillation" ? "#f85149" : "#c9d1d9"
+    }
+
+    // help: every gesture and shortcut (HelpPanel.qml). The panel is parented to this button,
+    // so clicking "?" while it is open toggles it rather than closing and reopening it.
+    Rectangle
+    {
+        id: helpButton
+        objectName: "helpButton"
+        anchors.verticalCenter: parent.verticalCenter
+        width: 26
+        height: 26
+        radius: 13
+        color: helpPanel.opened ? "#2f6feb" : (helpMouse.containsMouse ? "#4a5160" : "#3a404c")
+        Text { anchors.centerIn: parent; text: "?"; color: "white"; font.bold: true; font.pixelSize: 14 }
+        MouseArea
+        {
+            id: helpMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: toolbar.toggleHelp()
+        }
+
+        HelpPanel
+        {
+            id: helpPanel
+            sandbox: toolbar.sandbox
+        }
     }
 
     // editor mode: circuit name, Done, Cancel (name is fixed when editing a saved circuit)

@@ -107,8 +107,9 @@ public:
 
     /**
      * @brief The library as Sandbox.qml's @c setCustomLibrary expects it.
-     * @return <tt>{ name: { inputs: [port names], outputs: [port names], deps: [direct custom deps] } }</tt>,
-     *         ports in pin order.
+     * @return <tt>{ name: { inputs: [port names], outputs: [port names], inputWidths: [bits],
+     *         outputWidths: [bits], deps: [direct custom deps], parts: { kind or circuit name: count } } }</tt>,
+     *         one entry per port (pin) in pin order. @c parts feeds the hover window ("2 × half_adder, 1 × OR").
      */
     QVariantMap library_for_qml() const;
 
@@ -123,7 +124,11 @@ public:
      */
     std::shared_ptr< const Module > module(const QString & name) const;
 
-    /// Port names of a circuit, in pin order (top to bottom in the editor).
+    /**
+     * @brief Port names of a circuit, in pin order (top to bottom in the editor), one per bit:
+     *        a 4-bit port @c A is <tt>A[0]</tt> (least significant) .. <tt>A[3]</tt>, a 1-bit port just @c A.
+     *        These are the keys of a custom part's @c pins and the Module's port order.
+     */
     QStringList input_ports(const QString & name) const;
     /// @copydoc input_ports
     QStringList output_ports(const QString & name) const;
@@ -174,6 +179,15 @@ public:
     static LazyGate lazy_gate(const QVariantMap & entry, const std::function< std::string(const QString &) > & net);
 
 private:
+    /**
+     * @brief A definition's ports, one entry per bit, in pin order.
+     * @param def A circuit definition (file format on the class).
+     * @param key @c "inputs" or @c "outputs".
+     * @return (port name as in input_ports(), inner net) pairs. A bus port's inner nets come from its
+     *         @c nets list (the editor's bit nets), else <tt>net[i]</tt>.
+     */
+    static QList< QPair< QString, QString > > port_bits(const QVariantMap & def, const char * key);
+
     /// Names of the custom circuits used directly in @p def's netlist.
     QStringList direct_deps(const QVariantMap & def) const;
 

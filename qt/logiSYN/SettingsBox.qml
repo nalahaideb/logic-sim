@@ -29,7 +29,8 @@ Rectangle
     visible: part !== null
     anchors.left: parent.left
     anchors.top: parent.top
-    anchors.margins: 10
+    anchors.leftMargin: 10
+    anchors.topMargin: 50          // below the centred toolbar
     z: 6
     width: settingsCol.implicitWidth + 20
     height: settingsCol.implicitHeight + 16
@@ -57,7 +58,7 @@ Rectangle
         // editor: port name of an INPUT / OUTPUT (Enter or leaving the field applies it)
         RowLayout
         {
-            visible: settingsBox.k === "INPUT" || settingsBox.k === "OUTPUT"
+            visible: sandbox.editorMode && (settingsBox.k === "INPUT" || settingsBox.k === "OUTPUT")
             Text { text: "name"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
             TextField
             {
@@ -77,6 +78,55 @@ Rectangle
                 }
             }
             Binding { target: portField; property: "text"; value: settingsBox.part ? settingsBox.part.label : "" }
+        }
+
+        // width of an INPUT / OUTPUT (1-32) or a splitter / merger bus (2-32)
+        RowLayout
+        {
+            visible: settingsBox.k === "INPUT" || settingsBox.k === "OUTPUT" || settingsBox.k === "SPLITTER" || settingsBox.k === "MERGER"
+            Text { text: "width"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+            SpinBox
+            {
+                id: busSpin
+                objectName: "busBitsSpin"
+                from: (settingsBox.k === "SPLITTER" || settingsBox.k === "MERGER") ? 2 : 1
+                to: 32
+                editable: false
+                focusPolicy: Qt.NoFocus
+                onValueModified: settingsBox.change("bits", value)
+            }
+            Binding { target: busSpin; property: "value"; value: settingsBox.p.bits || 1 }
+            Text { text: "bits"; color: "#c9d1d9" }
+        }
+
+        // value of a bus INPUT, in decimal (a 1-bit INPUT toggles with a double-click)
+        RowLayout
+        {
+            visible: settingsBox.k === "INPUT" && (settingsBox.p.bits || 1) > 1
+            Text { text: "value"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+            TextField
+            {
+                id: valueField
+                objectName: "valueField"
+                Layout.preferredWidth: 110
+                validator: RegularExpressionValidator { regularExpression: /[0-9]{0,10}/ }
+                // pinned when typing starts, like the port name field
+                property var target: null
+                onTextEdited: target = settingsBox.part
+                onEditingFinished:
+                {
+                    if (target)
+                        sandbox.setInputValue(target, Number(text))
+                    target = null
+                }
+            }
+            Binding { target: valueField; property: "text"; value: settingsBox.part ? String(settingsBox.part.value) : "" }
+            Text
+            {
+                text: "max " + (Math.pow(2, settingsBox.p.bits || 1) - 1)
+                color: "#6e7681"
+                font.pixelSize: 11
+            }
         }
 
         // bits: adder / shifter / register

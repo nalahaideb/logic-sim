@@ -33,7 +33,7 @@ const QStringList & CustomLibrary::reserved_names()
         "and", "nand", "or", "nor", "xor", "xnor", "not", "buf",
         "bufif0", "bufif1", "notif0", "notif1", "pullup", "pulldown",
         "adder", "mux", "shifter", "register", "dff", "tff", "jkff", "srff", "latch",
-        "sll", "srl", "sra", "rol", "ror", "input", "output", "custom", "clock", "module"
+        "sll", "srl", "sra", "rol", "ror", "input", "output", "custom", "clock", "module", "splitter", "merger"
     };
     return r;
 }
@@ -163,6 +163,9 @@ QString CustomLibrary::save(const QVariantMap & def_in, const QString & editing)
             //case-insensitive: INPUT nets are named after the lower-cased port name
             if (pn.isEmpty() || ports.contains(pn.toLower()))
                 return "Port names must be unique and not empty (\"" + pn + "\").";
+            const int bits = p.toMap().value("bits", 1).toInt();
+            if (bits < 1 || bits > 32)
+                return "Port \"" + pn + "\" must be 1 to 32 bits wide.";
             ports.insert(pn.toLower());
         }
 
@@ -205,19 +208,40 @@ QString CustomLibrary::remove(const QString & name)
     return QString();
 }
 
+QList< QPair< QString, QString > > CustomLibrary::port_bits(const QVariantMap & def, const char * key)
+{
+    QList< QPair< QString, QString > > r;
+    for (const QVariant & v : def.value(key).toList())
+    {
+        const QVariantMap p = v.toMap();
+        const QString name = p.value("name").toString();
+        const int bits = p.value("bits", 1).toInt();
+        if (bits <= 1)
+        {
+            r.append({ name, p.value("net").toString() });
+            continue;
+        }
+        const QStringList nets = p.value("nets").toStringList();
+        for (int i = 0; i < bits; ++i)
+            r.append({ name + "[" + QString::number(i) + "]",
+                       i < nets.size() ? nets[i] : p.value("net").toString() + "[" + QString::number(i) + "]" });
+    }
+    return r;
+}
+
 QStringList CustomLibrary::input_ports(const QString & name) const
 {
     QStringList r;
-    for (const QVariant & p : defs_.value(name).value("inputs").toList())
-        r << p.toMap().value("name").toString();
+    for (const auto & bit : port_bits(defs_.value(name), "inputs"))
+        r << bit.first;
     return r;
 }
 
 QStringList CustomLibrary::output_ports(const QString & name) const
 {
     QStringList r;
-    for (const QVariant & p : defs_.value(name).value("outputs").toList())
-        r << p.toMap().value("name").toString();
+    for (const auto & bit : port_bits(defs_.value(name), "outputs"))
+        r << bit.first;
     return r;
 }
 
@@ -227,9 +251,30 @@ QVariantMap CustomLibrary::library_for_qml() const
     for (auto it = defs_.cbegin(); it != defs_.cend(); ++it)
     {
         QVariantMap e;
-        e["inputs"] = input_ports(it.key());
-        e["outputs"] = output_ports(it.key());
+        //ports as the canvas shows them: one pin per port, with its width
+        for (const char * key : { "inputs", "outputs" })
+        {
+            QStringList names;
+            QVariantList widths;
+            for (const QVariant & v : it.value().value(key).toList())
+            {
+                names << v.toMap().value("name").toString();
+                widths << v.toMap().value("bits", 1).toInt();
+            }
+            e[key] = names;
+            e[QString(key) == "inputs" ? "inputWidths" : "outputWidths"] = widths;
+        }
         e["deps"] = direct_deps(it.value());
+        //what it is made of, for the hover window: part kind (or custom circuit name) -> count
+        QVariantMap parts;
+        for (const QVariant & v : it.value().value("netlist").toMap().value("gates").toList())
+        {
+            const QVariantMap g = v.toMap();
+            const QString type = g.value("type").toString();
+            const QString key = type == "CUSTOM" ? g.value("params").toMap().value("name").toString() : type;
+            parts[key] = parts.value(key, 0).toInt() + 1;
+        }
+        e["parts"] = parts;
         lib.insert(it.key(), e);
     }
     return lib;
@@ -294,18 +339,20 @@ std::shared_ptr< const Module > CustomLibrary::build_module(const QString & name
 
     const QVariantMap def = defs_.value(name);
 
-    //input ports = the INPUT nets inside; output ports = "__out_<label>", each driven by a buf
+    //one Module port per bit: input ports = the INPUT nets inside (a bus INPUT: one per bit);
+    //output ports = "__out_<label>" / "__out_<label>[i]", each driven by a buf
+    const auto in_bits = port_bits(def, "inputs");
+    const auto out_bits = port_bits(def, "outputs");
     std::vector< std::string > in_ports, out_ports;
-    for (const QVariant & p : def.value("inputs").toList())
-        in_ports.push_back(p.toMap().value("net").toString().toStdString());
-    for (const QVariant & p : def.value("outputs").toList())
-        out_ports.push_back("__out_" + p.toMap().value("name").toString().toStdString());
+    for (const auto & bit : in_bits)
+        in_ports.push_back(bit.second.toStdString());
+    for (const auto & bit : out_bits)
+        out_ports.push_back("__out_" + bit.first.toStdString());
 
     auto m = std::make_shared< Module >(name.toStdString(), in_ports, out_ports);
 
-    const QVariantList outs = def.value("outputs").toList();
-    for (int i = 0; i < outs.size(); ++i)
-        m->addGate(BuiltinGate::Type::BUF, { outs[i].toMap().value("net").toString().toStdString() },
+    for (int i = 0; i < out_bits.size(); ++i)
+        m->addGate(BuiltinGate::Type::BUF, { out_bits[i].second.toStdString() },
                    { out_ports[static_cast< std::size_t >(i)] });
 
     auto strings = [](const QVariant & v)
@@ -416,12 +463,11 @@ bool CustomLibrary::flatten_def(const QVariantMap & def, const QVariantMap & pin
 
     //inner input-port nets are the outer nets bound to those ports (unbound: a private, undriven net)
     QMap< QString, std::string > port_net;
-    for (const QVariant & p : def.value("inputs").toList())
+    for (const auto & bit : port_bits(def, "inputs"))
     {
-        const QVariantMap pm = p.toMap();
-        const QString bound = pins.value(pm.value("name").toString()).toString();
+        const QString bound = pins.value(bit.first).toString();
         if (!bound.isEmpty())
-            port_net.insert(pm.value("net").toString(), outer(bound));
+            port_net.insert(bit.second, outer(bound));
     }
     auto inner = [&](const QString & n) -> std::string
     {
@@ -435,15 +481,14 @@ bool CustomLibrary::flatten_def(const QVariantMap & def, const QVariantMap & pin
             nets.push_back(inner(n.toString()));
 
     //output ports: buf from the watched inner net to the outer net (mirrors the Module)
-    for (const QVariant & p : def.value("outputs").toList())
+    for (const auto & bit : port_bits(def, "outputs"))
     {
-        const QVariantMap pm = p.toMap();
-        const QString bound = pins.value(pm.value("name").toString()).toString();
+        const QString bound = pins.value(bit.first).toString();
         if (bound.isEmpty())
             continue;
         LazyGate buf;
         buf.kind = "buf";
-        buf.inputs = { inner(pm.value("net").toString()) };
+        buf.inputs = { inner(bit.second) };
         buf.outputs = { outer(bound) };
         out.push_back(buf);
     }

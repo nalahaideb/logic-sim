@@ -86,6 +86,7 @@ ApplicationWindow
     property real dragJunctionX: 0  // its position when the drag started
     property real dragJunctionY: 0
     property var snapPin: null      // pin a dragged wire end / junction would connect to (highlighted)
+    property bool snapOk: true      // false: that pin has a different width (the ring turns amber)
     property real pressX: 0
     property real pressY: 0
     property int nextGateId: 0
@@ -110,16 +111,28 @@ ApplicationWindow
     property real panLastY: 0
 
     readonly property int gridSize: 10    // gates snap to this grid when dropped / moved
+    readonly property int hoverDelay: 1500  // ms the mouse rests on a wire / part before its info window shows
+
+    // hover info window (HoverCard.qml): what the mouse rests on, where, and whether it is showing
+    property var hoverTarget: null      // { kind: "wire" | "junction" | "part", ref } or null
+    property point hoverPos             // viewport pixels
+    property bool hoverShown: false
+    // a submitted circuit is being evaluated (instant / step) rather than previewed: no hover windows
+    readonly property bool evaluating: simStatus !== "" && simStatus !== "preview"
+    onEvaluatingChanged: if (evaluating) hideHover()
     readonly property int pinStub: 14     // wires leave / enter a pin horizontally for this long
     readonly property int detourMargin: 12 // feedback wires pass this far outside the gates
 
-    readonly property color wireDisconnected: "red"   // red: not connected
+    readonly property color wireDisconnected: "#6e7681" // 1-bit wire / pin not connected (dull white; wires also dashed)
     readonly property color wireConnected: "white"      // white: connected
     readonly property color wireOff: "gray"      // simulated net is 0
     readonly property color wireOn: "#2ea043"    // simulated net is 1
     readonly property color wireUnknown: "#d29922" // simulated net is X or Z
     readonly property color wireUnevaluated: "#a371f7" // preview: value not guaranteed (flip-flop / latch / loop / floating)
     readonly property color selectColor: "#58a6ff" // selection ring / net glow
+    // buses: one colour per width tier (2-4, 5-8, 9-16, 17-32 bits); 1-bit wires are coloured by value
+    readonly property var busColors: ["#2dd4bf", "#60a5fa", "#e879f9", "#fb923c"]
+    readonly property int maxBusBits: 32
 
     // last values from C++ (applySimState): the submitted simulation, or the preview after each change
     property var netValues: ({})    // { "a": "1", "n0": "0", ... }
@@ -251,6 +264,7 @@ ApplicationWindow
         netCache = null
         refreshPins()
         validateSelection()
+        validateHover()
         wireLayer.requestPaint()
         selectionLayer.requestPaint()
         if (layout)
@@ -479,6 +493,7 @@ ApplicationWindow
      */
     function pressCanvas(x, y, shift)
     {
+        hideHover()
         var ends = ["a", "b"]
         for (var i = wires.length - 1; i >= 0; --i)
         {
@@ -540,6 +555,7 @@ ApplicationWindow
             dragJunction.x = dragJunctionX + x - pressX
             dragJunction.y = dragJunctionY + y - pressY
             snapPin = pinAt(dragJunction.x, dragJunction.y)
+            snapOk = !snapPin || widthsMatch(dragJunction, snapPin)
             wireLayer.requestPaint()
             selectionLayer.requestPaint()
         }
@@ -579,6 +595,11 @@ ApplicationWindow
             }
             // dropped on a pin / junction: connect there, otherwise it was just a move
             var target = junctionDropTarget(j)
+            if (target && !widthsMatch(j, target))
+            {
+                refuseWidth(j, target)
+                target = null                 // just a move
+            }
             if (target)
             {
                 mergeJunctionInto(j, target, ox, oy)
@@ -597,6 +618,7 @@ ApplicationWindow
     /// Right press on the canvas background: deletes the junction or wire under the cursor.
     function rightClickCanvas(x, y)
     {
+        hideHover()
         if (activeWire || dragJunction)
             return
         var j = junctionAt(x, y, tol(8))
@@ -616,6 +638,7 @@ ApplicationWindow
      */
     function pressPin(pin, x, y, forceNew)
     {
+        hideHover()
         if (!forceNew)
         {
             for (var i = wires.length - 1; i >= 0; --i)
@@ -635,6 +658,7 @@ ApplicationWindow
         activeWire[activeEnd + "x"] = x
         activeWire[activeEnd + "y"] = y
         snapPin = pinAt(x, y)
+        snapOk = !snapPin || widthsMatch(activeWire[activeEnd === "a" ? "b" : "a"], snapPin)
         wireLayer.requestPaint()
     }
 
@@ -644,10 +668,37 @@ ApplicationWindow
      * - Dropped on a pin or junction: connects there.
      * - Plain click, or dropped on its own other end: cancelled. A grabbed end goes back, a new
      *   wire disappears, a fresh junction split is undone; the click selects instead.
-     * - Anywhere else: stays as a free (red) end.
+     * - Anywhere else: stays as a free (loose, dashed) end.
      *
      * Every completed change is one undo step.
      */
+    /**
+     * @brief Width in bits of a wire end.
+     * @return A pin's width, a junction's net width, or 0 for a loose end (no width yet).
+     */
+    function endBits(o)
+    {
+        if (!o)
+            return 0
+        if (isJunction(o))
+            return nets().width(o)
+        return o.bits
+    }
+
+    /// Can ends @p a and @p b be joined? Only equal widths connect (a loose end fits anything).
+    function widthsMatch(a, b)
+    {
+        var wa = endBits(a), wb = endBits(b)
+        return wa === 0 || wb === 0 || wa === wb
+    }
+
+    /// Tells the user why a drop was refused (different widths); the end stays loose.
+    function refuseWidth(from, target)
+    {
+        showMessage("A " + endBits(from) + "-bit wire can't connect to a " + endBits(target) + "-bit "
+                    + (isPin(target) ? "pin" : "junction") + ". Use a SPLITTER / MERGER to go between buses and single bits.")
+    }
+
     function finishWire(x, y)
     {
         var w = activeWire
@@ -691,6 +742,11 @@ ApplicationWindow
             return
         }
 
+        if (target && !widthsMatch(w[other], target))
+        {
+            refuseWidth(w[other], target)
+            target = null                     // stays a loose end where it was dropped
+        }
         if (target)
             w[activeEnd] = target
         else
@@ -741,9 +797,9 @@ ApplicationWindow
     // pin order), title and size; params hold the per-part settings (bits, mux inputs, ...).
     // ------------------------------------------------------------------
     readonly property var simpleKinds: ["AND", "NAND", "OR", "NOR", "XOR", "XNOR", "NOT", "BUF"]
-    readonly property var complexKinds: ["ADDER", "MUX", "SHIFTER", "REGISTER", "DFF", "TFF", "JKFF", "SRFF", "LATCH"]
+    readonly property var complexKinds: ["ADDER", "MUX", "SHIFTER", "REGISTER", "DFF", "TFF", "JKFF", "SRFF", "LATCH", "SPLITTER", "MERGER"]
     readonly property var shiftOps: ["SLL", "SRL", "SRA", "ROL", "ROR"]
-    readonly property int maxPins: 32     // pin pool of parts whose pins can change (see the pins Repeater)
+    readonly property int maxPins: 40     // pin pool of parts whose pins can change (see the pins Repeater)
 
     /**
      * @brief Default settings of a kind (parts.js).
@@ -771,7 +827,7 @@ ApplicationWindow
         if (kind === "CUSTOM")
             return false
         if (kind === "INPUT" || kind === "OUTPUT")
-            return editorMode           // port name
+            return true                 // bits (and, in the editor, the port name)
         return Object.keys(defaultParams(kind)).length > 0
     }
 
@@ -805,11 +861,14 @@ ApplicationWindow
             {
                 var o = wires[i][ends[k]]
                 if (isPin(o) && o.gate === g)
-                    recs.push({ wire: wires[i], end: ends[k], label: o.pinLabel, x: o.cx, y: o.cy })
+                    recs.push({ wire: wires[i], end: ends[k], label: o.pinLabel, bits: o.bits, x: o.cx, y: o.cy })
             }
         var old = g.params
+        var oldValue = g.value
         applyParams(g, params, recs)
-        pushUndo(function() { applyParams(g, old, recs) })
+        if (g.kind === "INPUT")                 // a narrower bus INPUT keeps the low bits of its value
+            g.value = g.value % Math.pow(2, g.spec.params.bits)
+        pushUndo(function() { applyParams(g, old, recs); g.value = oldValue })
         commit(true)
     }
 
@@ -822,8 +881,9 @@ ApplicationWindow
         g.params = params
         for (var r = 0; r < recs.length; ++r)
         {
+            // same label AND same width, else the end comes loose (e.g. an INPUT made 8 bits wide)
             var pin = pinByLabel(g, recs[r].label)
-            if (pin)
+            if (pin && pin.bits === recs[r].bits)
                 recs[r].wire[recs[r].end] = pin
             else
             {
@@ -972,7 +1032,7 @@ ApplicationWindow
     // ------------------------------------------------------------------
 
     /**
-     * @brief Deletes a part (one undo step); its wires stay, with loose (red) ends where the pins were.
+     * @brief Deletes a part (one undo step); its wires stay, with loose (dashed) ends where the pins were.
      *
      * Soft delete: the part is hidden and kept in @c graveyard, so undo can bring it back with
      * every wire re-attached. clearAll() destroys the graveyard.
@@ -1047,7 +1107,7 @@ ApplicationWindow
 
     /**
      * @brief After wires were removed: a junction they touched that is left with one wire turns
-     *        back into that wire's free end (pick-up-able, red handle); one left with none is removed.
+     *        back into that wire's free end (pick-up-able handle); one left with none is removed.
      * @param removed The wires that were removed.
      * @return A function that undoes this.
      */
@@ -1214,14 +1274,60 @@ ApplicationWindow
     // ------------------------------------------------------------------
     function toggleInput(g)
     {
-        g.value = !g.value
-        // only an input value changed: the built circuit is still valid
+        if (g.spec.params.bits === 1)
+            setInputValue(g, g.value !== 0 ? 0 : 1)
+    }
+
+    /**
+     * @brief Sets an INPUT's value (one undo step). The built circuit stays valid (it is not a
+     *        layout change); C++ hears @c input_toggled for every bit that changed.
+     * @param v 0 / 1 for a 1-bit INPUT, 0 .. 2^bits - 1 for a bus INPUT (clamped).
+     */
+    function setInputValue(g, v)
+    {
+        var max = Math.pow(2, g.spec.params.bits) - 1
+        v = Math.max(0, Math.min(max, Math.floor(Number(v) || 0)))
+        var old = g.value
+        if (v === old)
+            return
+        g.value = v
         pushUndo(function()
         {
-            g.value = !g.value
-            input_toggled(g.label, g.value)
+            g.value = old
+            emitInputBits(g, v, old)
         }, false)
-        input_toggled(g.label, g.value)
+        emitInputBits(g, old, v)
+    }
+
+    /// Bit @p k of a non-negative integer (exact up to 2^53, unlike the 32-bit operators).
+    function bitOf(value, k)
+    {
+        return Math.floor(value / Math.pow(2, k)) % 2 === 1
+    }
+
+    /// Tells C++ which input bits changed between two values (a 1-bit INPUT by its label, a bus by "A[k]").
+    function emitInputBits(g, from, to)
+    {
+        var w = g.spec.params.bits
+        if (w === 1)
+        {
+            input_toggled(g.label, to !== 0)
+            return
+        }
+        for (var k = 0; k < w; ++k)
+            if (bitOf(from, k) !== bitOf(to, k))
+                input_toggled(g.label + "[" + k + "]", bitOf(to, k))
+    }
+
+    /**
+     * @brief A bus value for display: bits most significant first ("1011") -> "11".
+     * @return The decimal value, "?" if any bit isn't 0 / 1.
+     */
+    function decimalOf(bitsText)
+    {
+        if (!/^[01]+$/.test(bitsText))
+            return "?"
+        return String(parseInt(bitsText, 2))
     }
 
     // ------------------------------------------------------------------
@@ -1354,7 +1460,9 @@ ApplicationWindow
 
         var names = {}
         var order = []
+        var rootOrder = []  // net roots, in naming order
         var pins = {}       // net root -> number of pins on it
+        var width = {}      // net root -> width in bits (its pins' width)
         var n = 0
 
         // a net driven by an INPUT is named after it ("A" -> "a")
@@ -1367,6 +1475,7 @@ ApplicationWindow
             {
                 names[r] = gates[i].label.toLowerCase()
                 order.push(names[r])
+                rootOrder.push(r)
             }
         }
 
@@ -1378,17 +1487,77 @@ ApplicationWindow
             {
                 r = find(pinKey(rep.itemAt(j)))
                 pins[r] = (pins[r] || 0) + 1
+                width[r] = Math.max(width[r] || 1, rep.itemAt(j).bits)
                 if (!(r in names))
                 {
                     names[r] = "n" + n++
                     order.push(names[r])
+                    rootOrder.push(r)
                 }
             }
         }
 
+        // bit level: a net w bits wide is w one-bit nets; a splitter joins bit i of its bus with its
+        // pin Di. One-bit nets keep the names above, so circuits without buses are unchanged.
+        var bu = {}
+        function bfind(k)
+        {
+            if (!(k in bu))
+                bu[k] = k
+            while (bu[k] !== k)
+            {
+                bu[k] = bu[bu[k]]
+                k = bu[k]
+            }
+            return k
+        }
+        for (i = 0; i < gates.length; ++i)
+        {
+            var sg = gates[i]
+            if (sg.kind !== "SPLITTER" && sg.kind !== "MERGER")
+                continue
+            // splitter: bus pin first, then D0..; merger: D0.. first, then the bus pin
+            var busPin = sg.kind === "SPLITTER" ? 0 : sg.inCount
+            var firstBit = sg.kind === "SPLITTER" ? 1 : 0
+            var busRoot = find(pinKey(sg.pinRepeater.itemAt(busPin)))
+            for (j = 0; j < sg.spec.params.bits; ++j)
+            {
+                var ba = bfind(busRoot + "#" + j)
+                var bb = bfind(find(pinKey(sg.pinRepeater.itemAt(firstBit + j))) + "#0")
+                if (ba !== bb)
+                    bu[ba] = bb
+            }
+        }
+        var bitNames = {}
+        var bitOrder = []
+        for (i = 0; i < rootOrder.length; ++i)
+        {
+            var rr = rootOrder[i], w = width[rr] || 1
+            for (j = 0; j < w; ++j)
+            {
+                var br = bfind(rr + "#" + j)
+                if (!(br in bitNames))
+                {
+                    bitNames[br] = w === 1 ? names[rr] : names[rr] + "[" + j + "]"
+                    bitOrder.push(bitNames[br])
+                }
+            }
+        }
+        function bitName(root, b) { return bitNames[bfind(root + "#" + b)] }
+
         return {
-            all: order,
-            of: function(o) { return names[find(endKey(o))] },
+            all: bitOrder,
+            // 1-bit net: its (bit-level) name; bus: the bus name ("b" for bits "b[0]"..)
+            of: function(o) { var r0 = find(endKey(o)); return (width[r0] || 1) === 1 ? bitName(r0, 0) : names[r0] },
+            // every bit's net name, least significant first
+            bitsOf: function(o)
+            {
+                var r0 = find(endKey(o)), out = []
+                for (var b = 0; b < (width[r0] || 1); ++b)
+                    out.push(bitName(r0, b))
+                return out
+            },
+            width: function(o) { return width[find(endKey(o))] || 1 },
             root: function(o) { return find(endKey(o)) },
             pinCount: function(o) { return pins[find(endKey(o))] || 0 }
         }
@@ -1408,8 +1577,18 @@ ApplicationWindow
         for (var i = 0; i < gates.length; ++i)
         {
             var g = gates[i]
-            if (g.kind === "INPUT")
-                out.push({ name: g.label, net: nets.of(g.pinRepeater.itemAt(0)), value: g.value })
+            if (g.kind !== "INPUT")
+                continue
+            var p = g.pinRepeater.itemAt(0)
+            if (p.bits === 1)
+                out.push({ name: g.label, net: nets.of(p), value: g.value !== 0 })
+            else
+            {
+                // a bus INPUT is one input per bit, named "A[0]" (least significant) ...
+                var bl = nets.bitsOf(p)
+                for (var k = 0; k < bl.length; ++k)
+                    out.push({ name: g.label + "[" + k + "]", net: bl[k], value: bitOf(g.value, k) })
+            }
         }
         return out
     }
@@ -1425,22 +1604,34 @@ ApplicationWindow
         for (var i = 0; i < gates.length; ++i)
         {
             var g = gates[i]
-            if (g.kind === "INPUT" || g.kind === "OUTPUT")
-                continue
+            if (g.kind === "INPUT" || g.kind === "OUTPUT" || g.kind === "SPLITTER" || g.kind === "MERGER")
+                continue        // splitters / mergers only join nets (buildNets); no simulator part
             var ins = []
             var outs = []
+            // bus pins (custom circuits only) contribute one net per bit, least significant first
             for (var j = 0; j < g.inCount; ++j)
-                ins.push(nets.of(g.pinRepeater.itemAt(j)))
+                ins = ins.concat(nets.bitsOf(g.pinRepeater.itemAt(j)))
             for (j = g.inCount; j < g.inCount + g.outCount; ++j)
-                outs.push(nets.of(g.pinRepeater.itemAt(j)))
+                outs = outs.concat(nets.bitsOf(g.pinRepeater.itemAt(j)))
             // pin order = partSpec() order = the core's pin order (Adder.h, Mux.h, FlipFlop.h, ...)
             var entry = { type: g.kind, inputs: ins, outputs: outs, params: g.spec.params }
             if (g.kind === "CUSTOM")
             {
-                // custom parts bind their ports by NAME (see customlibrary.h)
+                // custom parts bind their ports by NAME (see customlibrary.h); a bus port is one
+                // entry per bit, "A[0]" (least significant) ...
                 var pins = {}
                 for (j = 0; j < g.inCount + g.outCount; ++j)
-                    pins[g.pinRepeater.itemAt(j).pinLabel] = nets.of(g.pinRepeater.itemAt(j))
+                {
+                    var pp = g.pinRepeater.itemAt(j)
+                    if (pp.bits === 1)
+                        pins[pp.pinLabel] = nets.of(pp)
+                    else
+                    {
+                        var pb = nets.bitsOf(pp)
+                        for (var b = 0; b < pb.length; ++b)
+                            pins[pp.pinLabel + "[" + b + "]"] = pb[b]
+                    }
+                }
                 entry.pins = pins
             }
             out.push(entry)
@@ -1456,8 +1647,17 @@ ApplicationWindow
         for (var i = 0; i < gates.length; ++i)
         {
             var g = gates[i]
-            if (g.kind === "OUTPUT")
-                out.push({ name: g.label, net: nets.of(g.pinRepeater.itemAt(0)) })
+            if (g.kind !== "OUTPUT")
+                continue
+            var p = g.pinRepeater.itemAt(0)
+            if (p.bits === 1)
+                out.push({ name: g.label, net: nets.of(p) })
+            else
+            {
+                var bl = nets.bitsOf(p)
+                for (var k = 0; k < bl.length; ++k)
+                    out.push({ name: g.label + "[" + k + "]", net: bl[k] })
+            }
         }
         return out
     }
@@ -1470,8 +1670,23 @@ ApplicationWindow
     {
         for (var i = 0; i < gates.length; ++i)
         {
-            if (gates[i].kind === "OUTPUT" && gates[i].label in values)
-                gates[i].level = String(values[gates[i].label])
+            var g = gates[i]
+            if (g.kind !== "OUTPUT")
+                continue
+            var w = g.spec.params.bits
+            if (w === 1 && g.label in values)
+                g.level = String(values[g.label])
+            else if (w > 1 && (g.label + "[0]") in values)
+            {
+                // bus OUTPUT: its bits, most significant first ("1011")
+                var bitsText = ""
+                for (var k = w - 1; k >= 0; --k)
+                {
+                    var v = values[g.label + "[" + k + "]"]
+                    bitsText += v === undefined ? "?" : String(v)
+                }
+                g.level = bitsText
+            }
         }
     }
 
@@ -1504,17 +1719,93 @@ ApplicationWindow
         return { nets: getNets(nets), gates: getGates(nets), inputs: getInputs(nets), outputs: getOutputs(nets) }
     }
 
-    /// Colour of a net (wire or junction) given one of its attached ends: red if it reaches fewer than two pins, else by value.
-    function netColor(n, end)
+    /// Width tier: 0 for 1 bit, then 1 (2-4 bits), 2 (5-8), 3 (9-16), 4 (17-32).
+    function busTier(bits)
     {
-        if (!end || n.pinCount(end) < 2)
-            return wireDisconnected
-        var v = netValues[n.of(end)]
-        return v === "1" ? wireOn
-             : v === "0" ? wireOff
-             : v === "?" ? wireUnevaluated
-             : v !== undefined ? wireUnknown
-             : wireConnected
+        return bits <= 1 ? 0 : bits <= 4 ? 1 : bits <= 8 ? 2 : bits <= 16 ? 3 : 4
+    }
+
+    /// The colour of a bus this wide (2-32 bits).
+    function busColor(bits)
+    {
+        return busColors[Math.max(1, busTier(bits)) - 1]
+    }
+
+    /// Wire thickness (board units): 4 for 1 bit, one more per width tier.
+    function wireThickness(bits)
+    {
+        return 4 + busTier(bits)
+    }
+
+    /// A dull version of @p c (mixed 60% into the canvas background): "not connected".
+    function dull(c)
+    {
+        var bg = Qt.color("#1e2127"), col = Qt.color(c)
+        return Qt.rgba(col.r * 0.4 + bg.r * 0.6, col.g * 0.4 + bg.g * 0.6, col.b * 0.4 + bg.b * 0.6, 1)
+    }
+
+    /**
+     * @brief How to draw a wire / junction on the net at @p end.
+     *
+     * 1-bit wires are coloured by value (green 1, grey 0, purple not guaranteed, amber X / Z,
+     * white connected without a value); buses by width tier. A wire that doesn't join two pins is
+     * the dull version of that colour, dashed.
+     * @param end      An attached end (pin / junction), or null for a fully loose wire.
+     * @param complete Both ends of the wire are attached (always true for a junction).
+     * @return <tt>{ color, width, dashed, bits }</tt>.
+     */
+    function wireStyle(n, end, complete)
+    {
+        var bits = end ? n.width(end) : 1
+        var live = complete && end !== null && n.pinCount(end) >= 2
+        var base = wireConnected
+        if (bits > 1)
+            base = busColor(bits)
+        else if (live)
+        {
+            var v = netValues[n.of(end)]
+            base = v === "1" ? wireOn
+                 : v === "0" ? wireOff
+                 : v === "?" ? wireUnevaluated
+                 : v !== undefined ? wireUnknown
+                 : wireConnected
+        }
+        return { color: live ? base : dull(base), width: wireThickness(bits), dashed: !live, bits: bits }
+    }
+
+    /// geometry.js midpoint(), for tests.
+    function midOfRouteForTest(pts)
+    {
+        return Geometry.midpoint(pts)
+    }
+
+    /**
+     * @brief Draws a bus width label under the middle of a route (beside it on a vertical segment).
+     * @param ctx   Canvas context, already in board units (applyView()).
+     * @param pts   The wire's route.
+     * @param style Its wireStyle().
+     */
+    function drawWidthLabel(ctx, pts, style)
+    {
+        var m = Geometry.midpoint(pts)
+        var text = String(style.bits)
+        ctx.font = "bold 10px sans-serif"
+        var w = ctx.measureText(text).width + 8, h = 14
+        var gap = style.width / 2 + 3
+        var x = m.horizontal ? m.x - w / 2 : m.x + gap
+        var y = m.horizontal ? m.y + gap : m.y - h / 2
+        ctx.setLineDash([])
+        ctx.lineWidth = 1
+        ctx.fillStyle = "#2b2f38"
+        ctx.strokeStyle = style.color
+        ctx.beginPath()
+        ctx.roundedRect(x, y, w, h, 3, 3)
+        ctx.fill()
+        ctx.stroke()
+        ctx.fillStyle = style.color
+        ctx.textAlign = "center"
+        ctx.textBaseline = "middle"
+        ctx.fillText(text, x + w / 2, y + h / 2 + 0.5)
     }
 
     // ------------------------------------------------------------------
@@ -1538,7 +1829,7 @@ ApplicationWindow
             {
                 var o = wires[i][ends[k]]
                 if (isPin(o) && o.gate.kind === "CUSTOM")
-                    recs.push({ wire: wires[i], end: ends[k], gate: o.gate, label: o.pinLabel, x: o.cx, y: o.cy })
+                    recs.push({ wire: wires[i], end: ends[k], gate: o.gate, label: o.pinLabel, bits: o.bits, x: o.cx, y: o.cy })
             }
         customLibrary = lib
         if (dir !== undefined)
@@ -1546,7 +1837,7 @@ ApplicationWindow
         for (var r = 0; r < recs.length; ++r)
         {
             var pin = pinByLabel(recs[r].gate, recs[r].label)
-            if (pin)
+            if (pin && pin.bits === recs[r].bits)
                 recs[r].wire[recs[r].end] = pin
             else
             {
@@ -1642,7 +1933,7 @@ ApplicationWindow
     readonly property var reservedNames: [
         "and", "nand", "or", "nor", "xor", "xnor", "not", "buf", "bufif0", "bufif1", "notif0", "notif1",
         "pullup", "pulldown", "adder", "mux", "shifter", "register", "dff", "tff", "jkff", "srff", "latch",
-        "sll", "srl", "sra", "rol", "ror", "input", "output", "custom", "clock", "module"
+        "sll", "srl", "sra", "rol", "ror", "input", "output", "custom", "clock", "module", "splitter", "merger"
     ]
 
     /**
@@ -1705,14 +1996,25 @@ ApplicationWindow
     /**
      * @brief Ports of the circuit being edited, in pin order: top to bottom, then left to right.
      * @param kind @c "INPUT" or @c "OUTPUT".
-     * @return <tt>[{ name, net }]</tt>.
+     * @return <tt>[{ name, net }]</tt>; a bus port also has @c bits and @c nets (one per bit, least significant first).
      */
     function portsOf(kind)
     {
         var nets = buildNets()
         var items = gates.filter(function(g) { return g.kind === kind })
         items.sort(function(p, q) { return p.y !== q.y ? p.y - q.y : p.x - q.x })
-        return items.map(function(g) { return { name: g.label, net: nets.of(g.pinRepeater.itemAt(0)) } })
+        return items.map(function(g)
+        {
+            var p = g.pinRepeater.itemAt(0)
+            var port = { name: g.label, net: nets.of(p) }
+            if (p.bits > 1)
+            {
+                // bus port: its width and the net of every bit inside, least significant first
+                port.bits = p.bits
+                port.nets = nets.bitsOf(p)
+            }
+            return port
+        })
     }
 
     /**
@@ -1835,7 +2137,7 @@ ApplicationWindow
             g.z = 2
             g.gateId = nextGateId++
             g.label = e.label || ""
-            g.value = !!e.value
+            g.value = Number(e.value) || 0      // older files: true / false
             gates.push(g)
             made.push(g)
             if (g.kind === "INPUT") ++nextInputIndex
@@ -1895,7 +2197,205 @@ ApplicationWindow
         setParams(part, np)
     }
 
-    /// Toolbar buttons (top right of the canvas), by their label.
+    // ------------------------------------------------------------------
+    // Hover info window. The mouse resting hoverDelay ms on a wire / junction or a complex part
+    // shows HoverCard.qml; never while a submitted circuit is evaluated (instant / step).
+    // ------------------------------------------------------------------
+
+    /// Only complex parts get a hover window (boxes: flip-flops, latch, adder, ..., custom circuits).
+    function hoverable(g)
+    {
+        return g.isBox === true
+    }
+
+    /**
+     * @brief Hover over the board background (no button held): finds the junction or wire under
+     *        the mouse (board units) and starts / keeps its hover timer.
+     */
+    function hoverAt(x, y)
+    {
+        var target = null
+        var j = junctionAt(x, y, tol(8))
+        if (j)
+            target = { kind: "junction", ref: j }
+        else
+        {
+            var hit = wireAt(x, y)
+            if (hit)
+                target = { kind: "wire", ref: hit.wire }
+        }
+        setHover(target, board.mapToItem(viewport, x, y))
+    }
+
+    /// Hover over part @p g at (x, y) in its own coordinates (Part.qml).
+    function hoverPart(g, x, y)
+    {
+        setHover(hoverable(g) ? { kind: "part", ref: g } : null, g.mapToItem(viewport, x, y))
+    }
+
+    /// The mouse left part / wire @p ref: hide its window.
+    function hoverEnd(ref)
+    {
+        if (hoverTarget && hoverTarget.ref === ref)
+            hideHover()
+    }
+
+    /// The mouse left the board background: hide a wire / junction window (parts handle their own).
+    function hoverLeftBoard()
+    {
+        if (hoverTarget && hoverTarget.kind !== "part")
+            hideHover()
+    }
+
+    /**
+     * @brief Points the hover at @p target (null = nothing). A new target hides the window and restarts
+     *        the hoverDelay timer; the same target keeps it, and a shown window stays where it opened.
+     * @param pos Mouse position in viewport pixels.
+     */
+    function setHover(target, pos)
+    {
+        if (!target || evaluating || activeWire || dragJunction || panning)
+        {
+            hideHover()
+            return
+        }
+        if (!hoverTarget || hoverTarget.ref !== target.ref)
+        {
+            hoverShown = false
+            hoverTarget = target
+            hoverTimer.restart()
+        }
+        if (!hoverShown)
+            hoverPos = pos
+    }
+
+    /// Hides the hover window and forgets the target (presses, drags, zoom, scroll, evaluation).
+    function hideHover()
+    {
+        hoverTimer.stop()
+        hoverShown = false
+        hoverTarget = null
+    }
+
+    /// Forgets a hover target that no longer exists (deleted / undone).
+    function validateHover()
+    {
+        if (!hoverTarget)
+            return
+        var t = hoverTarget
+        var list = t.kind === "part" ? gates : t.kind === "wire" ? wires : junctions
+        if (list.indexOf(t.ref) < 0)
+            hideHover()
+    }
+
+    /// A net value for display (parts.js formatValue: one bit, or 0b... for future multi-bit wires).
+    function formatValue(v)
+    {
+        return Parts.formatValue(v)
+    }
+
+    /**
+     * @brief Current value of the net at @p end (pin or junction), from @c netValues.
+     * @return One bit's string for a 1-bit net; for a bus, an array of bit strings,
+     *         most significant first (what formatValue() expects).
+     */
+    function valueOf(n, end)
+    {
+        if (n.width(end) === 1)
+            return netValues[n.of(end)]
+        return n.bitsOf(end).slice().reverse().map(function(b) { return netValues[b] })
+    }
+
+    /// How a part / pin is named in the hover window: "AND.A", an INPUT / OUTPUT label, "half_adder.S".
+    function pinName(pin)
+    {
+        var g = pin.gate
+        if (g.isTerminal)
+            return g.label
+        return (g.kind === "CUSTOM" ? g.params.name : g.kind) + "." + pin.pinLabel
+    }
+
+    /**
+     * @brief Contents of the hover window for @p target (a binding: values update while it shows).
+     * @return <tt>{ title, lines: [text] }</tt>.
+     */
+    function hoverInfo(target)
+    {
+        var dummy = layoutVersion            // re-evaluate after canvas edits
+        if (!target)
+            return { title: "", lines: [] }
+        var n = nets()
+        if (target.kind === "part")
+        {
+            var g = target.ref
+            var lines = []
+            var what = Parts.describe(g.kind, g.params, customLibrary)
+            if (what !== "")
+                lines.push(what)
+            if (g.kind === "CUSTOM")
+            {
+                var contents = Parts.contentsOf(g.params.name, customLibrary)
+                if (contents !== "")
+                    lines.push("Contains: " + contents)
+            }
+            var ins = [], outs = []
+            for (var i = 0; i < g.inCount + g.outCount; ++i)
+            {
+                var p = g.pinRepeater.itemAt(i)
+                var text = p.pinLabel + "=" + formatValue(valueOf(n, p))
+                if (p.isOutput) outs.push(text); else ins.push(text)
+            }
+            if (ins.length > 0) lines.push("In:  " + ins.join("  "))
+            if (outs.length > 0) lines.push("Out: " + outs.join("  "))
+            return { title: g.spec.title, lines: lines }
+        }
+
+        // wire or junction: describe its net
+        var end = target.kind === "junction" ? target.ref : (target.ref.a || target.ref.b)
+        if (!end)
+            return { title: "Wire", lines: ["Not connected to anything"] }
+        var name = n.of(end)
+        var root = n.root(end)
+        var out = []
+        var busBits = n.width(end)
+        if (busBits > 1)
+            out.push("Width: " + busBits + " bits")
+        if (n.pinCount(end) < 2)
+            out.push("Not connected to another pin")
+        else
+        {
+            var v = valueOf(n, end)
+            var unknown = Array.isArray(v) ? v.indexOf("?") >= 0 : v === "?"
+            var known = Array.isArray(v) ? v.every(function(b) { return b !== undefined }) : v !== undefined
+            out.push("Value: " + formatValue(Array.isArray(v) && !known ? undefined : v)
+                     + (unknown ? "  (not guaranteed: depends on a flip-flop, a loop or a floating input)"
+                                : known ? "  (preview)" : ""))
+        }
+        var pins = []
+        for (var k = 0; k < gates.length; ++k)
+            for (var j = 0; j < gates[k].inCount + gates[k].outCount; ++j)
+            {
+                var pin = gates[k].pinRepeater.itemAt(j)
+                if (n.root(pin) === root)
+                    pins.push(pinName(pin))
+            }
+        if (pins.length > 0)
+            out.push("Connects: " + pins.slice(0, 6).join(", ") + (pins.length > 6 ? " +" + (pins.length - 6) + " more" : ""))
+        if (target.kind === "wire" && !(target.ref.a && target.ref.b))
+            out.push("One end of this wire is loose")
+        return { title: name ? "Net " + name : "Wire", lines: out }
+    }
+
+    /// Opens / closes the help panel (toolbar "?" button, F1).
+    function toggleHelp()
+    {
+        toolbar.toggleHelp()
+    }
+
+    /// True while the help panel is open.
+    readonly property bool helpOpen: toolbar.helpOpen
+
+    /// Toolbar buttons (top centre of the canvas), by their label.
     function toolbarClick(name)
     {
         if (name === "instant" || name === "step")
@@ -1926,6 +2426,8 @@ ApplicationWindow
     Shortcut
     {
         sequence: "Escape"
+        // off while the help is open: its popup has its own Esc (two Esc shortcuts = neither fires)
+        enabled: !window.helpOpen
         onActivated: window.select(null)
     }
 
@@ -1933,6 +2435,14 @@ ApplicationWindow
     Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+=", "Ctrl++"]; onActivated: window.zoomStep(1) }
     Shortcut { sequences: [StandardKey.ZoomOut, "Ctrl+-"]; onActivated: window.zoomStep(-1) }
     Shortcut { sequence: "Ctrl+0"; onActivated: window.setZoom(1) }
+    Shortcut { sequence: "F1"; onActivated: window.toggleHelp() }
+
+    Timer
+    {
+        id: hoverTimer
+        interval: window.hoverDelay
+        onTriggered: if (window.hoverTarget && !window.evaluating) window.hoverShown = true
+    }
     Shortcut { sequences: ["F", "Ctrl+Shift+F"]; onActivated: window.zoomFit() }
     Shortcut { sequence: "Left"; onActivated: window.panBy(-40, 0) }
     Shortcut { sequence: "Right"; onActivated: window.panBy(40, 0) }
@@ -2083,36 +2593,46 @@ ApplicationWindow
                     ctx.clearRect(0, 0, width, height)
                     ctx.save()
                     window.applyView(ctx)
-                    ctx.lineWidth = Math.max(4, 1.5 / window.zoom)   // never thinner than 1.5px on screen
                     ctx.lineCap = "round"
                     ctx.lineJoin = "miter"
                     var n = window.nets()
+                    var labels = []
                     var i
                     for (i = 0; i < window.wires.length; ++i)
                     {
                         var w = window.wires[i]
-                        var col = (w.a && w.b) ? window.netColor(n, w.a) : window.wireDisconnected
-                        ctx.strokeStyle = col
-                        ctx.fillStyle = col
+                        var st = window.wireStyle(n, w.a || w.b, w.a !== null && w.b !== null)
+                        ctx.strokeStyle = st.color
+                        ctx.fillStyle = st.color
+                        ctx.lineWidth = Math.max(st.width, 1.5 / window.zoom)   // never thinner than 1.5px on screen
+                        ctx.setLineDash(st.dashed ? [2, 1.5] : [])                // in line widths
 
                         var pts = window.routeOf(w)
                         Geometry.strokeRoute(ctx, pts)
+                        ctx.setLineDash([])
 
                         // free ends get a handle: that is where the wire can be picked up again
                         var A = pts[0], B = pts[pts.length - 1]
                         if (!w.a) { ctx.beginPath(); ctx.arc(A.x, A.y, 6, 0, 2 * Math.PI); ctx.fill() }
                         if (!w.b) { ctx.beginPath(); ctx.arc(B.x, B.y, 6, 0, 2 * Math.PI); ctx.fill() }
+                        if (st.bits > 1)
+                            labels.push({ pts: pts, style: st })
                     }
 
                     // junction dots, coloured like their net
                     for (i = 0; i < window.junctions.length; ++i)
                     {
                         var j = window.junctions[i]
-                        ctx.fillStyle = window.netColor(n, j)
+                        var js = window.wireStyle(n, j, true)
+                        ctx.fillStyle = js.color
                         ctx.beginPath()
-                        ctx.arc(j.x, j.y, 5, 0, 2 * Math.PI)
+                        ctx.arc(j.x, j.y, 4 + js.width / 4, 0, 2 * Math.PI)
                         ctx.fill()
                     }
+
+                    // bus width labels on top of everything else
+                    for (i = 0; i < labels.length; ++i)
+                        window.drawWidthLabel(ctx, labels[i].pts, labels[i].style)
                     ctx.restore()
                 }
             }
@@ -2128,8 +2648,8 @@ ApplicationWindow
                 contentWidth: window.boardWidth * window.zoom
                 contentHeight: window.boardHeight * window.zoom
 
-                onContentXChanged: window.repaintAll()
-                onContentYChanged: window.repaintAll()
+                onContentXChanged: { window.repaintAll(); window.hideHover() }
+                onContentYChanged: { window.repaintAll(); window.hideHover() }
                 onWidthChanged: { window.clampView(); window.repaintAll() }
                 onHeightChanged: { window.clampView(); window.repaintAll() }
 
@@ -2152,6 +2672,8 @@ ApplicationWindow
                     {
                         anchors.fill: parent
                         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                        hoverEnabled: true          // wire hover info (no button held)
+                        onExited: window.hoverLeftBoard()
 
                         onPressed: (mouse) =>
                         {
@@ -2169,6 +2691,11 @@ ApplicationWindow
                         }
                         onPositionChanged: (mouse) =>
                         {
+                            if (!pressed)
+                            {
+                                window.hoverAt(mouse.x, mouse.y)
+                                return
+                            }
                             if (window.panning)
                             {
                                 var v = mapToItem(viewport, mouse.x, mouse.y)
@@ -2217,14 +2744,16 @@ ApplicationWindow
             {
                 visible: window.editorMode && window.editorHint !== ""
                 anchors.top: parent.top
-                anchors.right: parent.right
+                anchors.horizontalCenter: parent.horizontalCenter      // under the centred toolbar
                 anchors.topMargin: 46
-                anchors.rightMargin: 18
                 z: 5
                 text: window.editorHint
                 color: "#f85149"
                 font.pixelSize: 12
             }
+
+            // hover info window: wire value / complex part details (hoverInfo)
+            HoverCard { sandbox: window }
 
             // timed notice (showMessage)
             Rectangle
@@ -2267,30 +2796,15 @@ ApplicationWindow
                 onAccepted: if (yesAction) yesAction()
             }
 
-            // controls cheat-sheet (bottom left)
-            Text
-            {
-                anchors.left: parent.left
-                anchors.bottom: parent.bottom
-                anchors.leftMargin: 8
-                anchors.bottomMargin: 18
-                z: 5
-                color: "#6e7681"
-                font.pixelSize: 11
-                text: "drag: wire  ·  drag from a wire: branch (junction)  ·  Shift+drag pin/junction: extra wire\n"
-                    + "click: select  ·  right-click / Del: delete  ·  double-click input: toggle  ·  Esc: deselect  ·  Ctrl+Z: undo\n"
-                    + "zoom: buttons / Ctrl +/- / Ctrl+0 / F fit / Ctrl+wheel  ·  pan: scrollbars / arrows / middle-drag"
-            }
-
             // zoom bar (bottom right): - [slider] + [100%] [fit]
             ZoomBar { sandbox: window }
 
             // toolbar: evaluation mode (instant / step), next (step mode only), custom circuit, undo;
             // in the editor: circuit name, Done, Cancel, undo
-            SandboxToolbar { sandbox: window }
+            SandboxToolbar { id: toolbar; sandbox: window }
         }
     }
-    onZoomChanged: repaintAll()
+    onZoomChanged: { repaintAll(); hideHover() }
     minimumWidth: window.Layout.minimumWidth
     minimumHeight: window.Layout.minimumHeight
 }
