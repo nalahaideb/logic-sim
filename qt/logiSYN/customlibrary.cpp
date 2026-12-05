@@ -4,9 +4,11 @@
  */
 
 #include "customlibrary.h"
+#include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSet>
@@ -46,6 +48,15 @@ QString CustomLibrary::circuits_dir()
     const QByteArray env = qgetenv("LOGISYN_CIRCUITS_DIR");
     if (!env.isEmpty())
         return QString::fromLocal8Bit(env);
+#ifdef LOGISYN_PORTABLE
+    // inside an AppImage the program folder is a read-only mount: use the folder holding
+    // the .AppImage file instead ($APPIMAGE is set by the AppImage runtime)
+    const QByteArray appimage = qgetenv("APPIMAGE");
+    if (!appimage.isEmpty())
+        return QFileInfo(QString::fromLocal8Bit(appimage)).absolutePath() + QStringLiteral("/circuits");
+    if (QCoreApplication::instance())
+        return QCoreApplication::applicationDirPath() + QStringLiteral("/circuits");
+#endif
     return QStringLiteral(LOGISYN_DEFAULT_CIRCUITS_DIR);
 }
 

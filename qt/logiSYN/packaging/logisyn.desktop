@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=logiSYN
+Comment=Digital logic circuit simulator
+Exec=logiSYN
+Icon=logisyn
+Categories=Education;Electronics;
+Terminal=false
