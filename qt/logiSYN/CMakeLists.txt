@@ -26,6 +26,30 @@ option(LOGISYN_BUILD_TESTS "Build the logiSYN frontend tests (run them with ctes
 # Override at run time with the LOGISYN_CIRCUITS_DIR environment variable (e.g. a Docker volume).
 set(LOGISYN_CIRCUITS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/circuits" CACHE PATH "Default folder for custom circuit files")
 
+# Portable (packaged) builds save circuits in a circuits/ folder next to the executable,
+# or next to the .AppImage file when run from an AppImage, instead of LOGISYN_CIRCUITS_DIR.
+option(LOGISYN_PORTABLE "Save circuits next to the executable / AppImage (for packaged releases)" OFF)
+
+# Version shown in the window title. packaging/make-appimage.sh passes the release tag;
+# otherwise it is taken from `git describe` (e.g. v0.3.0-4-gabc1234-dirty), or "dev" without git.
+if(NOT LOGISYN_VERSION)
+    find_package(Git QUIET)
+    if(GIT_FOUND)
+        execute_process(
+            COMMAND ${GIT_EXECUTABLE} describe --tags --always --dirty
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+            OUTPUT_VARIABLE _logisyn_git_version
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET)
+    endif()
+    if(NOT _logisyn_git_version)
+        set(_logisyn_git_version "dev")
+    endif()
+    # not cached: re-read on every configure so it follows new commits
+    set(LOGISYN_VERSION "${_logisyn_git_version}")
+endif()
+message(STATUS "logiSYN version: ${LOGISYN_VERSION}")
+
 # ---------------------------------------------------------------------------
 # logisyn_sandbox: the Sandbox window (QML module "logic_sim") and the C++ behind it.
 # A static library so the app and the tests link exactly the same code.
@@ -66,7 +90,10 @@ target_link_libraries(logisyn_sandbox PUBLIC
     Qt6::Core Qt6::Qml Qt6::Quick Qt6::QuickControls2
     logicsim_core   # core simulator library target
 )
-target_compile_definitions(logisyn_sandbox PRIVATE LOGISYN_DEFAULT_CIRCUITS_DIR="${LOGISYN_CIRCUITS_DIR}")
+target_compile_definitions(logisyn_sandbox PRIVATE
+    LOGISYN_DEFAULT_CIRCUITS_DIR="${LOGISYN_CIRCUITS_DIR}"
+    $<$<BOOL:${LOGISYN_PORTABLE}>:LOGISYN_PORTABLE>
+)
 
 # ---------------------------------------------------------------------------
 # logiSYN: the application (widget pages + main), links the sandbox module
@@ -75,12 +102,14 @@ qt_add_executable(logiSYN
     MANUAL_FINALIZATION
     main.cpp
     mainwindow.h mainwindow.cpp mainwindow.ui
+    glassbutton.h glassbutton.cpp
     infowindow.h infowindow.cpp infowindow.ui
     settingswindow.h settingswindow.cpp settingswindow.ui
 )
 
 # logisyn_sandboxplugin = the static QML plugin of the module (imported in main.cpp)
 target_link_libraries(logiSYN PRIVATE Qt6::Widgets logisyn_sandbox logisyn_sandboxplugin)
+target_compile_definitions(logiSYN PRIVATE LOGISYN_VERSION="${LOGISYN_VERSION}")
 
 set_target_properties(logiSYN PROPERTIES
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
@@ -95,6 +124,12 @@ install(TARGETS logiSYN
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
+
+# launcher entry + icon (linuxdeploy reads them from here when building the AppImage)
+if(UNIX AND NOT APPLE)
+    install(FILES packaging/logisyn.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    install(FILES packaging/logisyn.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
+endif()
 
 qt_finalize_executable(logiSYN)
 

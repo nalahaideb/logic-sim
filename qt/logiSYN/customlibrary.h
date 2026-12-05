@@ -47,9 +47,11 @@ class CustomLibrary
 public:
     /**
      * @brief Folder holding the circuit files.
-     * @return @c $LOGISYN_CIRCUITS_DIR if set, else the folder compiled in by CMake
-     *         (@c LOGISYN_CIRCUITS_DIR, default @c qt/logiSYN/circuits). It may not exist yet;
-     *         save() creates it.
+     * @return @c $LOGISYN_CIRCUITS_DIR if set. Otherwise, in a portable build
+     *         (CMake option @c LOGISYN_PORTABLE, used for packaged releases), a @c circuits
+     *         folder next to the @c .AppImage file (when @c $APPIMAGE is set) or next to the
+     *         executable. Otherwise the folder compiled in by CMake (@c LOGISYN_CIRCUITS_DIR,
+     *         default @c qt/logiSYN/circuits). It may not exist yet; save() creates it.
      */
     static QString circuits_dir();
 

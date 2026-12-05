@@ -45,36 +45,36 @@
      <widget class="QWidget" name="layoutWidget">
       <property name="geometry">
        <rect>
-        <x>637</x>
-        <y>351</y>
-        <width>131</width>
-        <height>171</height>
+        <x>600</x>
+        <y>310</y>
+        <width>170</width>
+        <height>220</height>
        </rect>
       </property>
       <layout class="QVBoxLayout" name="verticalLayout">
        <item>
-        <widget class="QPushButton" name="sandbox_button">
+        <widget class="GlassButton" name="sandbox_button">
          <property name="text">
           <string>sandbox</string>
          </property>
         </widget>
        </item>
        <item>
-        <widget class="QPushButton" name="settings_button">
+        <widget class="GlassButton" name="settings_button">
          <property name="text">
           <string>settings</string>
          </property>
         </widget>
        </item>
        <item>
-        <widget class="QPushButton" name="info_button">
+        <widget class="GlassButton" name="info_button">
          <property name="text">
           <string>info</string>
          </property>
         </widget>
        </item>
        <item>
-        <widget class="QPushButton" name="quit_button">
+        <widget class="GlassButton" name="quit_button">
          <property name="text">
           <string>quit</string>
          </property>
@@ -105,6 +105,13 @@
   </widget>
   <widget class="QStatusBar" name="statusbar"/>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>GlassButton</class>
+   <extends>QPushButton</extends>
+   <header>glassbutton.h</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- placeholder logiSYN icon: an AND gate on a rounded tile -->
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="#1f2a44"/>
+  <g fill="none" stroke="#7fd1ff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="40" y1="96" x2="84" y2="96"/>
+    <line x1="40" y1="160" x2="84" y2="160"/>
+    <path d="M84 64 H132 A64 64 0 0 1 132 192 H84 Z"/>
+    <line x1="196" y1="128" x2="220" y2="128"/>
+  </g>
+</svg>
