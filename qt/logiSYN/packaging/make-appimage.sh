@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds a logiSYN AppImage.
+# Builds a logiSYN AppImage on this machine: compiles logiSYN from source, runs the tests, and packs
+# the program with every library it needs into one file that testers can run.
 #
 #   make-appimage.sh                  package the current working tree (version = git describe, may end in -dirty)
 #   make-appimage.sh v0.3.0           package exactly what tag v0.3.0 contains (any git ref works)
@@ -8,6 +9,10 @@
 #
 # Output: qt/logiSYN/build/dist/logiSYN-<version>-x86_64.AppImage
 # Full log: qt/logiSYN/build/package/<version>/make-appimage.log (on failure its tail is printed)
+#
+# Needed on THIS (build) machine only: Qt 6, cmake, ninja, curl, git, and patchelf >= 0.18
+# (sudo dnf install patchelf). linuxdeploy is downloaded by the script on its first run.
+# Testers install nothing: they get the .AppImage file and run it (Fedora 40 or newer).
 #
 # With a ref, the code is exported with `git archive` into build/snapshot/<version>/, so uncommitted
 # changes never end up in a release. The tests run first (in their own build folder) and a failure
@@ -20,7 +25,7 @@ set -euo pipefail
 LINUXDEPLOY_TAG="1-alpha-20251107-1"
 LINUXDEPLOY_QT_TAG="1-alpha-20250213-1"
 
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit "${1:-0}"; }   # the header above
 
 ref=""
 run_tests=1
@@ -55,8 +60,9 @@ if [[ -n "$patchelf_bin" ]]; then
     patchelf_ver="$("$patchelf_bin" --version 2>/dev/null | awk '{print $2}' || true)"
 fi
 if [[ -z "$patchelf_ver" ]] || ! printf '0.18\n%s\n' "$patchelf_ver" | sort -VC; then
-    echo "patchelf >= 0.18 is required (found: ${patchelf_ver:-none})." >&2
-    echo "Install it with:  sudo dnf install patchelf   (or set PATCHELF=/path/to/patchelf)" >&2
+    echo "Building the AppImage needs patchelf 0.18 or newer on this machine (found: ${patchelf_ver:-none})." >&2
+    echo "Install it once with:  sudo dnf install patchelf   (or set PATCHELF=/path/to/patchelf)" >&2
+    echo "This is a build tool only: testers don't need it, they just run the .AppImage file." >&2
     exit 1
 fi
 

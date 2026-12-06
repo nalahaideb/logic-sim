@@ -82,6 +82,8 @@ __pycache__/
 *.pytxcode
 docs/main.pdf
 docs/chaps/code/tex_code/
+
+# qt extras
 qt/logiSYN/circuits/
-qt/logiSYN/tests/
+qt/logiSYN/redesign/
 
