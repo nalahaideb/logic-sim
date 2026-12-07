@@ -55,6 +55,12 @@ ApplicationWindow
     // ------------------------------------------------------------------
     readonly property Item board: world             // the zoomed board; part coordinates live here
     readonly property Item viewportItem: viewport   // the unscaled canvas area
+    readonly property Item scrollView: view         // the Flickable: contentX / contentY = scroll offset
+    // the canvas layers (see the Loaders in the viewport); a stand-in until they are loaded
+    readonly property var gridLayer: gridLoader.item || noLayer
+    readonly property var selectionLayer: glowLoader.item || noLayer
+    readonly property var wireLayer: wireLoader.item || noLayer
+    readonly property var noLayer: ({ requestPaint: function() {} })
     readonly property Flickable boardView: view     // scroll position of the board
     // the part the settings box edits: a selected part that has settings, else null
     readonly property var settingsPart: (selected && selected.kind === "gate" && hasSettings(selected.ref.kind))
@@ -123,15 +129,16 @@ ApplicationWindow
     readonly property int pinStub: 14     // wires leave / enter a pin horizontally for this long
     readonly property int detourMargin: 12 // feedback wires pass this far outside the gates
 
-    readonly property color wireDisconnected: "#6e7681" // 1-bit wire / pin not connected (dull white; wires also dashed)
-    readonly property color wireConnected: "white"      // white: connected
-    readonly property color wireOff: "gray"      // simulated net is 0
-    readonly property color wireOn: "#2ea043"    // simulated net is 1
-    readonly property color wireUnknown: "#d29922" // simulated net is X or Z
-    readonly property color wireUnevaluated: "#a371f7" // preview: value not guaranteed (flip-flop / latch / loop / floating)
-    readonly property color selectColor: "#58a6ff" // selection ring / net glow
+    // wire / selection colours: see Theme.qml (kept here as names the parts and tests use)
+    readonly property color wireDisconnected: Theme.wireDisconnected
+    readonly property color wireConnected: Theme.wireConnected
+    readonly property color wireOff: Theme.wireOff
+    readonly property color wireOn: Theme.wireOn
+    readonly property color wireUnknown: Theme.wireUnknown
+    readonly property color wireUnevaluated: Theme.wireUnevaluated
+    readonly property color selectColor: Theme.highlight
     // buses: one colour per width tier (2-4, 5-8, 9-16, 17-32 bits); 1-bit wires are coloured by value
-    readonly property var busColors: ["#2dd4bf", "#60a5fa", "#e879f9", "#fb923c"]
+    readonly property var busColors: Theme.busColors
     readonly property int maxBusBits: 32
 
     // last values from C++ (applySimState): the submitted simulation, or the preview after each change
@@ -1740,7 +1747,7 @@ ApplicationWindow
     /// A dull version of @p c (mixed 60% into the canvas background): "not connected".
     function dull(c)
     {
-        var bg = Qt.color("#1e2127"), col = Qt.color(c)
+        var bg = Qt.color(Theme.canvas), col = Qt.color(c)
         return Qt.rgba(col.r * 0.4 + bg.r * 0.6, col.g * 0.4 + bg.g * 0.6, col.b * 0.4 + bg.b * 0.6, 1)
     }
 
@@ -1789,14 +1796,14 @@ ApplicationWindow
     {
         var m = Geometry.midpoint(pts)
         var text = String(style.bits)
-        ctx.font = "bold 10px sans-serif"
+        ctx.font = "bold " + Theme.fontTiny + "px " + Theme.canvasFontFamily
         var w = ctx.measureText(text).width + 8, h = 14
         var gap = style.width / 2 + 3
         var x = m.horizontal ? m.x - w / 2 : m.x + gap
         var y = m.horizontal ? m.y + gap : m.y - h / 2
         ctx.setLineDash([])
         ctx.lineWidth = 1
-        ctx.fillStyle = "#2b2f38"
+        ctx.fillStyle = Theme.panel
         ctx.strokeStyle = style.color
         ctx.beginPath()
         ctx.roundedRect(x, y, w, h, 3, 3)
@@ -2479,162 +2486,28 @@ ApplicationWindow
             id: viewport
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: "#1e2127"
+            color: Theme.canvas
             clip: true
 
-            // board background: area outside the board is darker, dot grid when zoomed in enough
-            Canvas
+            // canvas layers, bottom to top: board background, selected net glow, wires. Each is drawn by
+            // a component Theme.qml picks (contract: GridLayer.qml); window.gridLayer etc. point at them.
+            Loader
             {
-                id: gridLayer
+                id: gridLoader
                 anchors.fill: parent
-
-                onPaint:
-                {
-                    var ctx = getContext("2d")
-                    ctx.reset()
-                    ctx.fillStyle = "#16181d"
-                    ctx.fillRect(0, 0, width, height)
-                    ctx.save()
-                    window.applyView(ctx)
-                    ctx.fillStyle = "#1e2127"
-                    ctx.fillRect(0, 0, window.boardWidth, window.boardHeight)
-                    if (window.zoom >= 0.5)
-                    {
-                        var step = 20
-                        var s = 1.5 / window.zoom          // ~1.5px dots on screen
-                        var x0 = Math.max(0, Math.floor(view.contentX / window.zoom / step) * step)
-                        var y0 = Math.max(0, Math.floor(view.contentY / window.zoom / step) * step)
-                        var x1 = Math.min(window.boardWidth, (view.contentX + width) / window.zoom)
-                        var y1 = Math.min(window.boardHeight, (view.contentY + height) / window.zoom)
-                        ctx.fillStyle = "#2d333b"
-                        for (var x = x0; x <= x1; x += step)
-                            for (var y = y0; y <= y1; y += step)
-                                ctx.fillRect(x - s / 2, y - s / 2, s, s)
-                    }
-                    ctx.restore()
-                }
+                Component.onCompleted: setSource(Theme.gridLayer, { sandbox: window })
             }
-
-            // glow under the selected wire's whole net (below the wires so their colours stay readable)
-            Canvas
+            Loader
             {
-                id: selectionLayer
+                id: glowLoader
                 anchors.fill: parent
-
-                property real pulse: 0
-                readonly property bool active: window.selected !== null && window.selected.kind !== "gate"
-
-                onPulseChanged: requestPaint()
-
-                SequentialAnimation on pulse
-                {
-                    running: selectionLayer.active
-                    loops: Animation.Infinite
-                    NumberAnimation { from: 0; to: 1; duration: 650; easing.type: Easing.InOutSine }
-                    NumberAnimation { from: 1; to: 0; duration: 650; easing.type: Easing.InOutSine }
-                }
-
-                onPaint:
-                {
-                    var ctx = getContext("2d")
-                    ctx.reset()
-                    ctx.clearRect(0, 0, width, height)
-                    if (!active)
-                        return
-
-                    var n = window.nets()
-                    var sel = window.selected
-                    // the net is identified by any attached end of the selection
-                    var anchor = sel.kind === "junction" ? sel.ref : (sel.ref.a || sel.ref.b)
-                    var root = anchor ? n.root(anchor) : null
-
-                    ctx.save()
-                    window.applyView(ctx)
-                    ctx.strokeStyle = window.selectColor
-                    ctx.fillStyle = window.selectColor
-                    ctx.globalAlpha = 0.25 + 0.4 * pulse
-                    ctx.lineWidth = 9 + 6 * pulse
-                    ctx.lineCap = "round"
-                    ctx.lineJoin = "round"
-
-                    var i, w
-                    for (i = 0; i < window.wires.length; ++i)
-                    {
-                        w = window.wires[i]
-                        var inNet = (w === sel.ref)
-                                 || (root !== null && ((w.a && n.root(w.a) === root) || (w.b && n.root(w.b) === root)))
-                        if (inNet)
-                            Geometry.strokeRoute(ctx, window.routeOf(w))
-                    }
-                    for (i = 0; i < window.junctions.length; ++i)
-                    {
-                        var j = window.junctions[i]
-                        if (j === sel.ref || (root !== null && n.root(j) === root))
-                        {
-                            ctx.beginPath()
-                            ctx.arc(j.x, j.y, 8 + 4 * pulse, 0, 2 * Math.PI)
-                            ctx.fill()
-                        }
-                    }
-                    ctx.restore()
-                }
+                Component.onCompleted: setSource(Theme.netSelection, { sandbox: window })
             }
-
-            // all wires are painted here (above the background, below the gates)
-            Canvas
+            Loader
             {
-                id: wireLayer
+                id: wireLoader
                 anchors.fill: parent
-
-                onPaint:
-                {
-                    var ctx = getContext("2d")
-                    ctx.reset()
-                    ctx.clearRect(0, 0, width, height)
-                    ctx.save()
-                    window.applyView(ctx)
-                    ctx.lineCap = "round"
-                    ctx.lineJoin = "miter"
-                    var n = window.nets()
-                    var labels = []
-                    var i
-                    for (i = 0; i < window.wires.length; ++i)
-                    {
-                        var w = window.wires[i]
-                        var st = window.wireStyle(n, w.a || w.b, w.a !== null && w.b !== null)
-                        ctx.strokeStyle = st.color
-                        ctx.fillStyle = st.color
-                        ctx.lineWidth = Math.max(st.width, 1.5 / window.zoom)   // never thinner than 1.5px on screen
-                        ctx.setLineDash(st.dashed ? [2, 1.5] : [])                // in line widths
-
-                        var pts = window.routeOf(w)
-                        Geometry.strokeRoute(ctx, pts)
-                        ctx.setLineDash([])
-
-                        // free ends get a handle: that is where the wire can be picked up again
-                        var A = pts[0], B = pts[pts.length - 1]
-                        if (!w.a) { ctx.beginPath(); ctx.arc(A.x, A.y, 6, 0, 2 * Math.PI); ctx.fill() }
-                        if (!w.b) { ctx.beginPath(); ctx.arc(B.x, B.y, 6, 0, 2 * Math.PI); ctx.fill() }
-                        if (st.bits > 1)
-                            labels.push({ pts: pts, style: st })
-                    }
-
-                    // junction dots, coloured like their net
-                    for (i = 0; i < window.junctions.length; ++i)
-                    {
-                        var j = window.junctions[i]
-                        var js = window.wireStyle(n, j, true)
-                        ctx.fillStyle = js.color
-                        ctx.beginPath()
-                        ctx.arc(j.x, j.y, 4 + js.width / 4, 0, 2 * Math.PI)
-                        ctx.fill()
-                    }
-
-                    // bus width labels on top of everything else
-                    for (i = 0; i < labels.length; ++i)
-                        window.drawWidthLabel(ctx, labels[i].pts, labels[i].style)
-                    ctx.restore()
-                }
+                Component.onCompleted: setSource(Theme.wireLayer, { sandbox: window })
             }
 
             // the zoomed board. Not interactive: only the scrollbars / keys / code scroll it,
@@ -2748,8 +2621,8 @@ ApplicationWindow
                 anchors.topMargin: 46
                 z: 5
                 text: window.editorHint
-                color: "#f85149"
-                font.pixelSize: 12
+                color: Theme.textError
+                font.pixelSize: Theme.fontBody
             }
 
             // hover info window: wire value / complex part details (hoverInfo)
@@ -2766,8 +2639,8 @@ ApplicationWindow
                 width: Math.min(parent.width - 40, messageText.implicitWidth + 24)
                 height: messageText.implicitHeight + 14
                 radius: 4
-                color: "#2b2f38"
-                border.color: "#58a6ff"
+                color: Theme.panel
+                border.color: Theme.highlight
                 Text
                 {
                     id: messageText
@@ -2777,7 +2650,7 @@ ApplicationWindow
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     text: window.message
-                    color: "white"
+                    color: Theme.textStrong
                 }
                 Timer { id: messageTimer; interval: 4500; onTriggered: window.message = "" }
             }

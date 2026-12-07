@@ -56,16 +56,27 @@ message(STATUS "logiSYN version: ${LOGISYN_VERSION}")
 # ---------------------------------------------------------------------------
 qt_add_library(logisyn_sandbox STATIC)
 
+# Theme.qml: every colour / text size / timing of the UI, one shared instance
+set_source_files_properties(Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
 qt_add_qml_module(logisyn_sandbox
     URI logic_sim
     VERSION 1.0
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/logic_sim   # = URI, so qmllint / qmlls find it
     QML_FILES
         Sandbox.qml         # the window: state, all logic (C++ calls into it), the board
-        Part.qml            # one placed part / palette icon
+        Part.qml            # one placed part / palette icon (state, mouse, pins)
+        GateSymbol.qml      # drawable: simple gate symbol
+        BoxSymbol.qml       # drawable: complex part box
+        TerminalSymbol.qml  # drawable: INPUT / OUTPUT
+        SelectionRing.qml   # drawable: selected part indicator
+        NetGlow.qml         # drawable: selected wire / junction indicator (canvas layer)
+        GridLayer.qml       # drawable: board background (canvas layer)
+        WireLayer.qml       # drawable: wires, junctions, bus labels (canvas layer)
         GatePalette.qml     # sidebar sections and tiles
         SettingsBox.qml     # selected part's settings
         ZoomBar.qml         # zoom controls
+        Theme.qml           # colours, text sizes, animation timings (singleton)
         SandboxToolbar.qml  # mode / editor buttons
         HelpPanel.qml       # "?" help: gestures and shortcuts
         HoverCard.qml       # hover info window (wires, complex parts)

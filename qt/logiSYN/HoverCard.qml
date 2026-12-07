@@ -24,8 +24,8 @@ Rectangle
     width: Math.min(360, column.implicitWidth + 20)
     height: column.implicitHeight + 14
     radius: 4
-    color: "#2b2f38"
-    border.color: "#58a6ff"
+    color: Theme.panel
+    border.color: Theme.highlight
 
     // 16 px right / below the cursor, flipped / clamped so it stays inside the canvas
     x: Math.max(4, sandbox.hoverPos.x + 16 + width > parent.width - 14 ? sandbox.hoverPos.x - 16 - width
@@ -43,9 +43,9 @@ Rectangle
         Text
         {
             text: card.info.title
-            color: "white"
+            color: Theme.textStrong
             font.bold: true
-            font.pixelSize: 13
+            font.pixelSize: Theme.fontTitle
         }
         Repeater
         {
@@ -54,8 +54,8 @@ Rectangle
             {
                 width: Math.min(implicitWidth, 340)
                 text: modelData
-                color: "#c9d1d9"
-                font.pixelSize: 12
+                color: Theme.text
+                font.pixelSize: Theme.fontBody
                 wrapMode: Text.Wrap
             }
         }

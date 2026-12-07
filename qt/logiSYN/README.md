@@ -24,9 +24,16 @@ The window title shows the version, taken from `git describe --tags --always --d
 
 ## Releases (Linux AppImage)
 
-You need patchelf 0.18 or newer: `sudo dnf install patchelf`. The script checks for it.
-linuxdeploy's bundled patchelf 0.15 corrupts Fedora 42's libraries, and the resulting
-AppImage segfaults on start.
+The script compiles logiSYN from source on your machine and packs it, with every library it
+needs, into one `.AppImage` file. Nothing pre-built is kept in the repo, so rebuild after changing
+the code.
+
+- **To build (your machine only):** Qt 6, CMake, Ninja, curl, git, and patchelf 0.18 or newer
+  (`sudo dnf install patchelf`; the script checks for it). linuxdeploy's own patchelf 0.15
+  corrupts Fedora 42's libraries, and the AppImage then segfaults on start. linuxdeploy itself
+  is downloaded by the script on its first run.
+- **To run (testers):** nothing to install. They need the `.AppImage` file and Fedora 40 or newer
+  (see "For testers" below).
 
 1. Tag the commit you want to ship: `git tag v0.3.0`
 2. Run `packaging/make-appimage.sh v0.3.0`

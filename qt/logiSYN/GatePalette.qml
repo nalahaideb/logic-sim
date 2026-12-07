@@ -15,7 +15,7 @@ Rectangle
 
     Layout.preferredWidth: 190
     Layout.fillHeight: true
-    color: "#2b2f38"
+    color: Theme.panel
     z: 10 //draw above the canvas so dragged tiles aren't hidden
 
     ColumnLayout
@@ -27,8 +27,8 @@ Rectangle
         Text
         {
             text: "Gates"
-            color: "white"
-            font.pixelSize: 16
+            color: Theme.textStrong
+            font.pixelSize: Theme.fontHeading
             font.bold: true
         }
 
@@ -86,15 +86,15 @@ Rectangle
                             Layout.fillWidth: true
                             Layout.preferredHeight: 26
                             radius: 4
-                            color: modelData.collapsible && hdr.containsMouse ? "#353a45" : "transparent"
+                            color: modelData.collapsible && hdr.containsMouse ? Theme.headerHover : "transparent"
 
                             Text
                             {
                                 x: 4
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: (modelData.collapsible ? (section.open ? "▾ " : "▸ ") : "─ ") + modelData.title
-                                color: "#c9d1d9"
-                                font.pixelSize: 13
+                                color: Theme.text
+                                font.pixelSize: Theme.fontTitle
                                 font.bold: true
                             }
 
@@ -120,8 +120,8 @@ Rectangle
                                 width: 48
                                 height: 20
                                 radius: 3
-                                color: newMouse.containsMouse ? "#2f6feb" : "#3a404c"
-                                Text { anchors.centerIn: parent; text: "+ new"; color: "white"; font.pixelSize: 11 }
+                                color: newMouse.containsMouse ? Theme.accent : Theme.control
+                                Text { anchors.centerIn: parent; text: "+ new"; color: Theme.textStrong; font.pixelSize: Theme.fontSmall }
                                 MouseArea
                                 {
                                     id: newMouse
@@ -137,8 +137,8 @@ Rectangle
                             visible: section.open && modelData.id === "custom" && tileRepeater.count === 0
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
-                            color: "#6e7681"
-                            font.pixelSize: 11
+                            color: Theme.textMuted
+                            font.pixelSize: Theme.fontSmall
                             text: sandbox.editorMode ? "No other custom circuits to use here."
                                                     : "No custom circuits yet. Click + new to build one."
                         }
@@ -167,7 +167,7 @@ Rectangle
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 58
                                     radius: 4
-                                    color: tileMouse.containsMouse ? "#454c59" : "#3a404c"
+                                    color: tileMouse.containsMouse ? Theme.tileHover : Theme.control
 
                                     // fixed-size slot for the preview icon (fixed so it is valid before layout)
                                     Item
@@ -187,8 +187,8 @@ Rectangle
                                         text: modelData.label
                                         width: Math.min(implicitWidth, tile.width - 6)
                                         elide: Text.ElideRight
-                                        color: "#c9d1d9"
-                                        font.pixelSize: 10
+                                        color: Theme.text
+                                        font.pixelSize: Theme.fontTiny
                                     }
 
                                     Component.onCompleted:
@@ -282,7 +282,7 @@ Rectangle
                 visible: !sandbox.editorMode     // the editor only previews
                 Layout.fillWidth: true
                 Layout.preferredHeight: 40
-                color: "darkgray"
+                color: Theme.plainButton
                 Text { anchors.centerIn: parent; text: "submit" }
 
                 MouseArea
@@ -302,7 +302,7 @@ Rectangle
                 objectName: "clearButton"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 40
-                color: "darkgray"
+                color: Theme.plainButton
                 Text { anchors.centerIn: parent; text: "clear" }
 
                 MouseArea

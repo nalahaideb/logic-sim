@@ -19,7 +19,7 @@ Rectangle
     width: zoomRow.width + 12
     height: 36
     radius: 4
-    color: "#2b2f38"
+    color: Theme.panel
     opacity: 0.95
 
     Row
@@ -72,14 +72,14 @@ Rectangle
             width: modelData.length > 1 ? 46 : 26
             height: 26
             radius: 4
-            color: zma.containsMouse ? "#4a5160" : "#3a404c"
+            color: zma.containsMouse ? Theme.controlHover : Theme.control
 
             Text
             {
                 anchors.centerIn: parent
                 text: modelData
-                color: "white"
-                font.pixelSize: modelData.length > 1 ? 12 : 16
+                color: Theme.textStrong
+                font.pixelSize: modelData.length > 1 ? Theme.fontBody : Theme.fontSymbol
             }
 
             MouseArea

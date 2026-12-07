@@ -65,10 +65,20 @@ Popup
             ["Right-click a Custom tile", "Edit… or Delete… that circuit"] ] }
     ]
 
-    x: (parent ? parent.width : 0) / 2 - width / 2
+    /// Centred under the "?" button, but kept inside the canvas area: never over the sidebar.
+    function place()
+    {
+        var gap = 8
+        var left = parent.mapFromItem(sandbox.viewportItem, gap, 0).x
+        var right = left + sandbox.viewportItem.width - 2 * gap
+        x = Math.max(left, Math.min(parent.width / 2 - width / 2, right - width))
+    }
+    onAboutToShow: place()
+    onWidthChanged: if (opened) place()
+
     y: (parent ? parent.height : 0) + 12
     margins: 8                      // stays inside the window
-    width: 560
+    width: Math.min(560, sandbox.viewportItem.width - 16)
     height: Math.min(content.implicitHeight + topPadding + bottomPadding,
                      (sandbox.height || 600) - 80)
     padding: 14
@@ -77,8 +87,8 @@ Popup
 
     background: Rectangle
     {
-        color: "#2b2f38"
-        border.color: "#58a6ff"
+        color: Theme.panel
+        border.color: Theme.highlight
         radius: 6
     }
 
@@ -99,8 +109,8 @@ Popup
             Text
             {
                 text: "Help"
-                color: "white"
-                font.pixelSize: 16
+                color: Theme.textStrong
+                font.pixelSize: Theme.fontHeading
                 font.bold: true
             }
 
@@ -116,8 +126,8 @@ Popup
                     Text
                     {
                         text: modelData.title
-                        color: "#58a6ff"
-                        font.pixelSize: 13
+                        color: Theme.highlight
+                        font.pixelSize: Theme.fontTitle
                         font.bold: true
                     }
 
@@ -138,8 +148,8 @@ Popup
                                 Layout.preferredWidth: index % 2 === 0 ? 190 : -1
                                 Layout.fillWidth: index % 2 === 1
                                 text: modelData
-                                color: index % 2 === 0 ? "white" : "#c9d1d9"
-                                font.pixelSize: 12
+                                color: index % 2 === 0 ? Theme.textStrong : Theme.text
+                                font.pixelSize: Theme.fontBody
                                 font.bold: index % 2 === 0
                                 wrapMode: Text.WordWrap
                             }

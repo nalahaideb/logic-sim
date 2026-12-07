@@ -39,7 +39,7 @@ Row
         anchors.verticalCenter: parent.verticalCenter
         visible: sandbox.simStatus !== ""
         text: (sandbox.simTime !== "" ? "t = " + sandbox.simTime + "  " : "") + sandbox.simStatus
-        color: sandbox.simStatus === "oscillation" ? "#f85149" : "#c9d1d9"
+        color: sandbox.simStatus === "oscillation" ? Theme.textError : Theme.text
     }
 
     // help: every gesture and shortcut (HelpPanel.qml). The panel is parented to this button,
@@ -52,8 +52,8 @@ Row
         width: 26
         height: 26
         radius: 13
-        color: helpPanel.opened ? "#2f6feb" : (helpMouse.containsMouse ? "#4a5160" : "#3a404c")
-        Text { anchors.centerIn: parent; text: "?"; color: "white"; font.bold: true; font.pixelSize: 14 }
+        color: helpPanel.opened ? Theme.accent : (helpMouse.containsMouse ? Theme.controlHover : Theme.control)
+        Text { anchors.centerIn: parent; text: "?"; color: Theme.textStrong; font.bold: true; font.pixelSize: Theme.fontMark }
         MouseArea
         {
             id: helpMouse
@@ -94,9 +94,9 @@ Row
             width: 70
             height: 30
             radius: 4
-            color: modelData === "Done" ? (ok ? "#2ea043" : "#3a404c") : "#3a404c"
+            color: modelData === "Done" ? (ok ? Theme.ok : Theme.control) : Theme.control
             opacity: ok ? 1.0 : 0.5
-            Text { anchors.centerIn: parent; text: modelData; color: "white" }
+            Text { anchors.centerIn: parent; text: modelData; color: Theme.textStrong }
             MouseArea
             {
                 anchors.fill: parent
@@ -124,10 +124,10 @@ Row
             width: modelData === "custom circuit" ? 110 : 70
             height: 30
             radius: 4
-            color: (isMode && sandbox.evalMode === modelData) ? "#2f6feb" : "#3a404c"
+            color: (isMode && sandbox.evalMode === modelData) ? Theme.accent : Theme.control
             opacity: (modelData === "undo" && sandbox.undoDepth === 0) ? 0.4 : 1.0
 
-            Text { anchors.centerIn: parent; text: modelData; color: "white" }
+            Text { anchors.centerIn: parent; text: modelData; color: Theme.textStrong }
 
             MouseArea
             {
