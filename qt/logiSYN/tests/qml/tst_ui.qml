@@ -158,6 +158,20 @@ SandboxTestCase {
         compare(sb.gates.length, 0)
     }
 
+    // buttons are keys: the active mode's key and "?" while the help is open stay down
+    function test_latchingKeys() {
+        var instant = item("tool_instant"), step = item("tool_step"), help = item("helpButton")
+        tryCompare(instant, "level", 1, 1000, "the active mode starts down")
+        compare(step.level, 0)
+        mouseClick(step)
+        tryCompare(step, "level", 1, 1000, "step latches")
+        tryCompare(instant, "level", 0, 1000, "instant springs back")
+        mouseClick(help)
+        tryCompare(help, "level", 1, 1000, "? stays down while the help is open")
+        mouseClick(help)
+        tryCompare(help, "level", 0, 1000, "and comes back up when it closes")
+    }
+
     function test_messageNotice() {
         sb.showMessage("hello there")
         var t = item("messageText")

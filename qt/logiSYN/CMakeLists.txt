@@ -70,6 +70,7 @@ qt_add_qml_module(logisyn_sandbox
         BoxSymbol.qml       # drawable: complex part box
         TerminalSymbol.qml  # drawable: INPUT / OUTPUT
         SelectionRing.qml   # drawable: selected part indicator
+        KeyCap.qml          # drawable: button face (ivory keycap)
         NetGlow.qml         # drawable: selected wire / junction indicator (canvas layer)
         GridLayer.qml       # drawable: board background (canvas layer)
         WireLayer.qml       # drawable: wires, junctions, bus labels (canvas layer)
@@ -78,6 +79,7 @@ qt_add_qml_module(logisyn_sandbox
         ZoomBar.qml         # zoom controls
         Theme.qml           # colours, text sizes, animation timings (singleton)
         SandboxToolbar.qml  # mode / editor buttons
+        KeyButton.qml       # push button (behaviour; looks like Theme.buttonFace)
         HelpPanel.qml       # "?" help: gestures and shortcuts
         HoverCard.qml       # hover info window (wires, complex parts)
         geometry.js         # wire routing maths
@@ -114,6 +116,7 @@ qt_add_executable(logiSYN
     main.cpp
     mainwindow.h mainwindow.cpp mainwindow.ui
     glassbutton.h glassbutton.cpp
+    keybutton.h keybutton.cpp
     infowindow.h infowindow.cpp infowindow.ui
     settingswindow.h settingswindow.cpp settingswindow.ui
 )

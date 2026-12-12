@@ -44,23 +44,15 @@ Row
 
     // help: every gesture and shortcut (HelpPanel.qml). The panel is parented to this button,
     // so clicking "?" while it is open toggles it rather than closing and reopening it.
-    Rectangle
+    KeyButton
     {
         id: helpButton
         objectName: "helpButton"
         anchors.verticalCenter: parent.verticalCenter
-        width: 26
-        height: 26
-        radius: 13
-        color: helpPanel.opened ? Theme.accent : (helpMouse.containsMouse ? Theme.controlHover : Theme.control)
-        Text { anchors.centerIn: parent; text: "?"; color: Theme.textStrong; font.bold: true; font.pixelSize: Theme.fontMark }
-        MouseArea
-        {
-            id: helpMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            onClicked: toolbar.toggleHelp()
-        }
+        text: "?"
+        fontPx: Theme.fontMark
+        latched: helpPanel.opened
+        onClicked: toolbar.toggleHelp()
 
         HelpPanel
         {
@@ -87,26 +79,18 @@ Row
     Repeater
     {
         model: sandbox.editorMode ? ["Done", "Cancel"] : []
-        delegate: Rectangle
+        delegate: KeyButton
         {
             objectName: "tool_" + modelData
-            readonly property bool ok: modelData !== "Done" || sandbox.editorHint === ""
-            width: 70
-            height: 30
-            radius: 4
-            color: modelData === "Done" ? (ok ? Theme.ok : Theme.control) : Theme.control
-            opacity: ok ? 1.0 : 0.5
-            Text { anchors.centerIn: parent; text: modelData; color: Theme.textStrong }
-            MouseArea
+            anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+            text: modelData
+            dimmed: modelData === "Done" && sandbox.editorHint !== ""   // not a valid circuit yet
+            onClicked:
             {
-                anchors.fill: parent
-                onClicked:
-                {
-                    if (modelData === "Done")
-                        sandbox.finishEditor(sandbox.circuitName)
-                    else
-                        sandbox.requestCancel()
-                }
+                if (modelData === "Done")
+                    sandbox.finishEditor(sandbox.circuitName)
+                else
+                    sandbox.requestCancel()
             }
         }
     }
@@ -115,25 +99,16 @@ Row
     {
         model: sandbox.editorMode ? ["undo"] : ["instant", "step", "next", "custom circuit", "undo"]
 
-        delegate: Rectangle
+        delegate: KeyButton
         {
             objectName: "tool_" + modelData
-            readonly property bool isMode: modelData === "instant" || modelData === "step"
-
+            anchors.verticalCenter: parent ? parent.verticalCenter : undefined
             visible: modelData !== "next" || sandbox.evalMode === "step"
-            width: modelData === "custom circuit" ? 110 : 70
-            height: 30
-            radius: 4
-            color: (isMode && sandbox.evalMode === modelData) ? Theme.accent : Theme.control
-            opacity: (modelData === "undo" && sandbox.undoDepth === 0) ? 0.4 : 1.0
-
-            Text { anchors.centerIn: parent; text: modelData; color: Theme.textStrong }
-
-            MouseArea
-            {
-                anchors.fill: parent
-                onClicked: sandbox.toolbarClick(modelData)
-            }
+            text: modelData
+            // the active mode stays down, like a latching key
+            latched: (modelData === "instant" || modelData === "step") && sandbox.evalMode === modelData
+            dimmed: modelData === "undo" && sandbox.undoDepth === 0
+            onClicked: sandbox.toolbarClick(modelData)
         }
     }
 }

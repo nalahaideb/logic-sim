@@ -19,6 +19,7 @@ logisyn_add_test(tst_customlibrary tst_customlibrary.cpp)
 logisyn_add_test(tst_integration tst_integration.cpp
     ../mainwindow.h ../mainwindow.cpp ../mainwindow.ui
     ../glassbutton.h ../glassbutton.cpp
+    ../keybutton.h ../keybutton.cpp
     ../infowindow.h ../infowindow.cpp ../infowindow.ui
     ../settingswindow.h ../settingswindow.cpp ../settingswindow.ui)
 target_link_libraries(tst_integration PRIVATE Qt6::Widgets)

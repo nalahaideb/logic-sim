@@ -84,7 +84,7 @@ Rectangle
                         {
                             objectName: "header_" + modelData.id
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 26
+                            Layout.preferredHeight: newKey.visible ? Math.max(26, newKey.implicitHeight) : 26
                             radius: 4
                             color: modelData.collapsible && hdr.containsMouse ? Theme.headerHover : "transparent"
 
@@ -112,23 +112,15 @@ Rectangle
                             }
 
                             // Custom: "+ new" opens the editor (not inside the editor itself)
-                            Rectangle
+                            KeyButton
                             {
+                                id: newKey
                                 visible: modelData.id === "custom" && !sandbox.editorMode
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 48
-                                height: 20
-                                radius: 3
-                                color: newMouse.containsMouse ? Theme.accent : Theme.control
-                                Text { anchors.centerIn: parent; text: "+ new"; color: Theme.textStrong; font.pixelSize: Theme.fontSmall }
-                                MouseArea
-                                {
-                                    id: newMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    onClicked: sandbox.custom_circuit()
-                                }
+                                text: "+ new"
+                                fontPx: Theme.fontSmall
+                                onClicked: sandbox.custom_circuit()
                             }
                         }
 
@@ -275,41 +267,29 @@ Rectangle
             spacing: 8
 
             //submit button: builds the circuit in the event simulator and runs it (instant / step)
-            Rectangle
+            KeyButton
             {
                 id: customButton
                 objectName: "submitButton"
                 visible: !sandbox.editorMode     // the editor only previews
                 Layout.fillWidth: true
                 Layout.preferredHeight: 40
-                color: Theme.plainButton
-                Text { anchors.centerIn: parent; text: "submit" }
-
-                MouseArea
+                text: "submit"
+                onClicked:
                 {
-                    anchors.fill: parent
-                    onClicked:
-                    {
-                        var nl = sandbox.getNetlist()
-                        sandbox.user_submit(nl.nets, nl.gates, nl.inputs, nl.outputs, sandbox.evalMode)
-                    }
+                    var nl = sandbox.getNetlist()
+                    sandbox.user_submit(nl.nets, nl.gates, nl.inputs, nl.outputs, sandbox.evalMode)
                 }
             }
             //clear button: removes everything and resets the sandbox to its launch state
-            Rectangle
+            KeyButton
             {
                 id: clearButton
                 objectName: "clearButton"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 40
-                color: Theme.plainButton
-                Text { anchors.centerIn: parent; text: "clear" }
-
-                MouseArea
-                {
-                    anchors.fill: parent
-                    onClicked: sandbox.clearAll()
-                }
+                text: "clear"
+                onClicked: sandbox.clearAll()
             }
         }
     }

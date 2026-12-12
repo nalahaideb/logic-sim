@@ -13,13 +13,13 @@
   <property name="windowTitle">
    <string>Dialog</string>
   </property>
-  <widget class="QPushButton" name="info_ok_button">
+  <widget class="KeyButton" name="info_ok_button">
    <property name="geometry">
     <rect>
-     <x>520</x>
-     <y>430</y>
-     <width>86</width>
-     <height>26</height>
+     <x>486</x>
+     <y>406</y>
+     <width>120</width>
+     <height>50</height>
     </rect>
    </property>
    <property name="text">
@@ -45,6 +45,13 @@
    </property>
   </widget>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>KeyButton</class>
+   <extends>QPushButton</extends>
+   <header>keybutton.h</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

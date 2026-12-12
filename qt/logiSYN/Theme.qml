@@ -20,8 +20,6 @@ QtObject
     readonly property color controlHover: "#4a5160"
     readonly property color tileHover: "#454c59"
     readonly property color headerHover: "#353a45"
-    readonly property color plainButton: "darkgray"  // submit / clear
-    readonly property color accent: "#2f6feb"        // active or pressed button
     readonly property color highlight: "#58a6ff"     // selection, card borders, help headings
 
     // ---- text
@@ -38,7 +36,6 @@ QtObject
     readonly property color outputOn: "#d29922"      // lit 1-bit OUTPUT
     readonly property color previewPin: "#8b949e"    // pins of the palette icons
     readonly property color mismatch: "#d29922"      // snap ring: the pin has another width
-    readonly property color ok: "#2ea043"            // Done button when the circuit is valid
 
     // ---- wires
     readonly property color wireDisconnected: "#6e7681" // 1-bit wire / pin not connected (wires also dashed)
@@ -56,12 +53,34 @@ QtObject
     readonly property int fontMark: 14      // "?" button
     readonly property int fontTitle: 13     // section headers, card titles, INPUT / OUTPUT captions
     readonly property int fontBody: 12      // card and help text, box titles
+    readonly property int fontKey: 12       // button legends (uppercase, bold)
     readonly property int fontSmall: 11     // notes, box pin labels, "+ new"
     readonly property int fontTiny: 11     // palette tile names, gate names, bus width labels
     readonly property string canvasFontFamily: "sans-serif"   // text painted on canvases
 
+    // ---- buttons: ivory keycaps seen from slightly above (KeyCap.qml; the start menu's keys,
+    //      keybutton.cpp, use the same colours with a deeper key)
+    readonly property real keySideAngle: 120       // the key's sides run this way from its face, degrees
+                                                   // clockwise from "right": 90 = down, 120 = down-left
+    readonly property real keyHeight: 6            // how far a key stands out of the panel at rest
+    readonly property real keyTravel: 4            // how far it sinks when pressed
+    readonly property real keyTaper: 2             // base larger than the face on every side (the slope)
+    readonly property real keySocket: 1.5          // hole in the panel larger than the base on every side
+    readonly property real keyLetterSpacing: 1
+    readonly property real keyDimmed: 0.5          // opacity of a key that can't do anything now (undo)
+    readonly property color keyTopLight: "#f8f2e2" // face, top-left corner (ivory)
+    readonly property color keyTop: "#ece3cc"      // face, bottom-right corner
+    readonly property color keySide: "#d9ceb3"     // the left side
+    readonly property color keyBottom: "#bfb294"   // the side below the face
+    readonly property color keyEdge: "#d22b2519"   // outline
+    readonly property color keyCrease: "#542b2519" // where the face meets the sides
+    readonly property color keyRim: "#beffffff"    // light on the face's top-left rim
+    readonly property color keyHole: "#60000000"   // darkens the panel in the hole around the key
+    readonly property color keyLegend: "#141210"
+
     // ---- drawables: which file draws what. Swap one for another file with the same contract
     //      (see the file's header); its look / motion parameters default to the values in this file.
+    readonly property url buttonFace: Qt.resolvedUrl("KeyCap.qml")             // every button (KeyButton.qml)
     readonly property url gateSymbol: Qt.resolvedUrl("GateSymbol.qml")         // AND ... BUF
     readonly property url boxSymbol: Qt.resolvedUrl("BoxSymbol.qml")           // adder, mux, flip-flops, custom...
     readonly property url terminalSymbol: Qt.resolvedUrl("TerminalSymbol.qml") // INPUT / OUTPUT
@@ -73,4 +92,6 @@ QtObject
     // ---- animation timings, in milliseconds
     readonly property int selectionDashMs: 450   // selection ring: one dash moves by one dash length
     readonly property int glowPulseMs: 650       // selected net glow: half a pulse (fade in or out)
+    readonly property int keyPressMs: 45         // a button sinks
+    readonly property int keyReleaseMs: 150      // and springs back (overshooting a little)
 }

@@ -34,22 +34,22 @@
   <widget class="QWidget" name="layoutWidget">
    <property name="geometry">
     <rect>
-     <x>510</x>
-     <y>350</y>
-     <width>88</width>
-     <height>92</height>
+     <x>478</x>
+     <y>332</y>
+     <width>120</width>
+     <height>110</height>
     </rect>
    </property>
    <layout class="QVBoxLayout" name="verticalLayout">
     <item>
-     <widget class="QPushButton" name="settings_window_apply_button">
+     <widget class="KeyButton" name="settings_window_apply_button">
       <property name="text">
        <string>apply</string>
       </property>
      </widget>
     </item>
     <item>
-     <widget class="QPushButton" name="settings_window_ok_button">
+     <widget class="KeyButton" name="settings_window_ok_button">
       <property name="text">
        <string>ok</string>
       </property>
@@ -58,6 +58,13 @@
    </layout>
   </widget>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>KeyButton</class>
+   <extends>QPushButton</extends>
+   <header>keybutton.h</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

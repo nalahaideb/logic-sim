@@ -53,28 +53,28 @@
       </property>
       <layout class="QVBoxLayout" name="verticalLayout">
        <item>
-        <widget class="GlassButton" name="sandbox_button">
+        <widget class="KeyButton" name="sandbox_button">
          <property name="text">
           <string>sandbox</string>
          </property>
         </widget>
        </item>
        <item>
-        <widget class="GlassButton" name="settings_button">
+        <widget class="KeyButton" name="settings_button">
          <property name="text">
           <string>settings</string>
          </property>
         </widget>
        </item>
        <item>
-        <widget class="GlassButton" name="info_button">
+        <widget class="KeyButton" name="info_button">
          <property name="text">
           <string>info</string>
          </property>
         </widget>
        </item>
        <item>
-        <widget class="GlassButton" name="quit_button">
+        <widget class="KeyButton" name="quit_button">
          <property name="text">
           <string>quit</string>
          </property>
@@ -107,9 +107,9 @@
  </widget>
  <customwidgets>
   <customwidget>
-   <class>GlassButton</class>
+   <class>KeyButton</class>
    <extends>QPushButton</extends>
-   <header>glassbutton.h</header>
+   <header>keybutton.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

@@ -32,8 +32,10 @@ SandboxTestCase {
         var params = { ADDER: { size: 4 }, MUX: { width: 4, bits: 2 }, SHIFTER: { op: "ROL", size: 4 },
                        REGISTER: { size: 4 }, TFF: { falling: true }, JKFF: { setReset: true },
                        SPLITTER: { bits: 4 }, MERGER: { bits: 4 }, CUSTOM: { name: "half_adder" } }
-        // flow layout by real part size, inside the visible canvas
-        var x = 30, y = 30, rowH = 0
+        // flow layout by real part size, inside the visible canvas and below the toolbar (it floats over
+        // the canvas: a part under it would have toolbar pixels in its snapshot). Moves keep to the
+        // 20 px dot grid, so the dots behind each part stay the same.
+        var x = 30, y = 70, rowH = 0
         for (var i = 0; i < kinds.length; ++i) {
             var spec = sb.partSpec(kinds[i], params[kinds[i]] || sb.defaultParams(kinds[i]))
             if (x + spec.width > 1150) { x = 30; y += rowH + 50; rowH = 0 }
