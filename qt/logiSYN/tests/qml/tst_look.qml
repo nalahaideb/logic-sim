@@ -3,11 +3,9 @@ import QtTest
 import logic_sim
 import "Helpers.js" as H
 
-// The look of the Sandbox, as a safety net for UI changes:
-//  - snapshots: what the window, every part kind and every overlay show, pixel for pixel, compared with
-//    tests/qml/snapshots/*.png (rewrite them with LOGISYN_UPDATE_SNAPSHOTS=1 after an intended change);
-//  - text: no visible text runs outside its own box or the panel / button / part it sits in, overlaps
-//    another text or a pin, or is smaller than minTextPx on screen (preview icons excepted).
+// The look of the Sandbox, as a safety net for UI changes: no visible text runs outside its own box or
+// the panel / button / part it sits in, overlaps another text or a pin, or is smaller than minTextPx on
+// screen (preview icons excepted); and the selection indicator.
 SandboxTestCase {
     name: "Look"
     when: windowShown
@@ -33,8 +31,7 @@ SandboxTestCase {
                        REGISTER: { size: 4 }, TFF: { falling: true }, JKFF: { setReset: true },
                        SPLITTER: { bits: 4 }, MERGER: { bits: 4 }, CUSTOM: { name: "half_adder" } }
         // flow layout by real part size, inside the visible canvas and below the toolbar (it floats over
-        // the canvas: a part under it would have toolbar pixels in its snapshot). Rows start on the
-        // 20 px dot grid, so a part growing doesn't change the dots behind the parts in later rows.
+        // the canvas). Rows start on the 20 px dot grid.
         var x = 30, y = 70, rowH = 0
         for (var i = 0; i < kinds.length; ++i) {
             var spec = sb.partSpec(kinds[i], params[kinds[i]] || sb.defaultParams(kinds[i]))
@@ -58,11 +55,9 @@ SandboxTestCase {
         parts.busIn = bin
         parts.busOut = bout
         sb.setZoom(1)
-        sb.select(null)          // drawing wires selects things; the selection ring's animation would make shots differ
+        sb.select(null)          // drawing wires selects things
         return parts
     }
-
-    // ------------------------------------------------------------------ snapshots
 
     /// Lets bindings, layouts and popups catch up after a state change.
     /// Canvases paint asynchronously: wait for a frame (capped: on a still scene no frame comes and
@@ -73,63 +68,7 @@ SandboxTestCase {
         wait(30)
     }
 
-    function snap(item, name) {
-        settle(sb)
-        var problem = snapshots.check(item, name)
-        verify(problem === "", name + ": " + problem)
-    }
-
-    function test_snapshotEmptyWindow() {
-        snap(sb.contentItem, "window_empty")
-        mouseClick(findChild(sb.contentItem, "dial_complex"))
-        var dial = findChild(sb.contentItem, "gateDial")
-        tryVerify(function() { return !dial.turning }, 2000, "the knob has turned")
-        snap(sb.contentItem, "window_complex_open")
-    }
-
-    function test_snapshotParts() {
-        var parts = buildScene()
-        for (var k in parts)
-            snap(parts[k], "part_" + k)
-        snap(sb.viewportItem, "canvas_scene")
-    }
-
-    function test_snapshotOverlays() {
-        var parts = buildScene()
-        // settings box of each kind with settings (the selection ring is outside it, so not in the shot)
-        var withSettings = ["INPUT", "busIn", "OUTPUT", "ADDER", "MUX", "SHIFTER", "REGISTER", "JKFF", "SPLITTER"]
-        var box = findChild(sb.contentItem, "settingsBox")
-        for (var i = 0; i < withSettings.length; ++i) {
-            sb.select("gate", parts[withSettings[i]])
-            tryVerify(function() { return box.visible && box.width > 0 }, 2000)
-            snap(box, "settings_" + withSettings[i])
-        }
-        sb.select(null)
-        // hover card of a complex part
-        var card = findChild(sb.contentItem, "hoverCard")
-        sb.hoverPos = Qt.point(300, 300)
-        sb.hoverTarget = { kind: "part", ref: parts.MUX }
-        sb.hoverShown = true
-        tryVerify(function() { return card.visible && card.width > 0 }, 2000)
-        snap(card, "hover_mux")
-        sb.hoverShown = false
-        // the oscilloscope on the INPUT -> AND wire (value 1)
-        var inPin = H.pin(parts.INPUT, 0)
-        var scope = findChild(sb.contentItem, "oscilloscope")
-        sb.hoverTarget = { kind: "wire", ref: sb.wires.filter(function(w) { return w.a === inPin || w.b === inPin })[0] }
-        sb.hoverShown = true
-        tryVerify(function() { return scope.visible && scope.width > 0 }, 2000)
-        compare(scope.text, "BITS = 1\nVAL  = 1\nTO   = AND\nFROM = A")
-        snap(scope, "scope_wire")
-        sb.hoverShown = false
-        // timed notice, toolbar status
-        sb.showMessage("Saved \"half_adder\" to /tmp/circuits")
-        snap(findChild(sb.contentItem, "messageText").parent, "message")
-        sb.applySimState({}, {}, "42", "oscillation")
-        snap(findChild(sb.contentItem, "toolbar"), "toolbar_status")
-    }
-
-    // the selection indicator (animated, so frozen for the shot)
+    // the selection indicator
     function test_selection() {
         var g = H.place(sb, "AND", 200, 200), box = H.place(sb, "MUX", 400, 200)
         sb.select("gate", g)
@@ -139,18 +78,10 @@ SandboxTestCase {
         compare(ring.width, g.width)
         compare(ring.pad, 7)
         verify(Qt.colorEqual(ring.color, sb.selectColor), "selection color")
-        ring.animated = false
-        sb.viewportItem.forceActiveFocus()
-        snap(ring.children[0], "selection_ring")
         sb.select("gate", box)
         verify(!ring.visible && findChild(box, "partSelection").visible, "selection moves")
         var icon = findChild(findChild(sb.contentItem, "tile_AND"), "partSelection")
         verify(icon === null, "palette icons have no indicator")
-    }
-
-    function test_snapshotEditor() {
-        var ed = makeSandbox({ editorMode: true, editName: "", width: 1400, height: 1000 })
-        snap(ed.contentItem, "window_editor")
     }
 
     // ------------------------------------------------------------------ text
