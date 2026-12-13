@@ -191,14 +191,27 @@ fi
 qml_dir="$build/release/logic_sim"
 [[ -f "$qml_dir/qmldir" ]] || qml_dir="$src/$app_rel"   # older snapshots: their source folder has no build/
 
+# Extra platform plugins (xcb is always deployed): offscreen for the smoke test below, and wayland to
+# run natively on Wayland desktops. Only the ones this machine's Qt has: the wayland plugin is part of
+# qt6-qtbase-gui from Qt 6.10 but a separate package (qt6-qtwayland) before, and older versions name it
+# libqwayland-generic.so / libqwayland-egl.so. Without it the app still runs there, through XWayland.
+qt_platforms="$("$qmake_bin" -query QT_INSTALL_PLUGINS)/platforms"
+extra_platforms=()
+for plugin in "$qt_platforms"/libqoffscreen.so "$qt_platforms"/libqwayland*.so; do
+    [[ -f "$plugin" ]] && extra_platforms+=("$(basename "$plugin")")
+done
+if [[ " ${extra_platforms[*]} " != *" libqwayland"* ]]; then
+    echo "    note: this Qt has no Wayland platform plugin (Fedora: sudo dnf install qt6-qtwayland);"
+    echo "          the AppImage will run on Wayland desktops through XWayland"
+fi
+
 package() (   # subshell: the cd and exports stay local
     cd "$dist"
     export PATH="$tools:$PATH"
     export QMAKE="$qmake_bin"
     export PATCHELF="$patchelf_bin"
     export QML_SOURCES_PATHS="$qml_dir"
-    # xcb is always deployed; wayland runs natively there, offscreen is for the smoke test below
-    export EXTRA_PLATFORM_PLUGINS="libqwayland.so;libqoffscreen.so"
+    export EXTRA_PLATFORM_PLUGINS="$(IFS=';'; echo "${extra_platforms[*]}")"
     export LDAI_OUTPUT="$output" OUTPUT="$output"
     export APPIMAGE_EXTRACT_AND_RUN=1                 # the tools then work without FUSE
     # linuxdeploy's bundled strip (binutils 2.35) can't read the .relr.dyn sections of Fedora's
