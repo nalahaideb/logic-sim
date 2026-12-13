@@ -21,7 +21,7 @@ struct LazyGate
 {
     /// Lower case: @c "and", @c "or", @c "xor", @c "nand", @c "nor", @c "xnor", @c "not", @c "buf",
     /// @c "adder", @c "mux", @c "shifter" (evaluated), @c "dff", @c "tff", @c "jkff", @c "srff",
-    /// @c "latch", @c "register" (never evaluated).
+    /// @c "latch", @c "register", @c "clock" (never evaluated).
     std::string kind;
     std::vector< std::string > inputs;    ///< Core pin order (see component_wrapper.h).
     std::vector< std::string > outputs;   ///< Core pin order.
@@ -38,7 +38,8 @@ struct LazyGate
  * @brief Computes the values the canvas can @e guarantee without running the event simulator.
  *
  * - INPUT nets take the switch value.
- * - Storage elements (flip-flops, latch, register) are never evaluated: their outputs are UNKNOWN.
+ * - Storage elements (flip-flops, latch, register) and clocks are never evaluated: their outputs
+ *   are UNKNOWN (a clock has no settled value).
  * - Adder, mux and shifter are evaluated as far as their known inputs allow (a sum bit is
  *   known while every lower bit is, a mux output while the select lines decide it, ...).
  *   An undriven adder CIN counts as 0, as in the core.

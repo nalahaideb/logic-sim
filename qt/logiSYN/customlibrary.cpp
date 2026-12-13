@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include "Adder.h"
 #include "BuiltinGate.h"
+#include "Clock.h"
 #include "Mux.h"
 #include "Register.h"
 #include "Shifter.h"
@@ -297,7 +298,7 @@ QVariantMap CustomLibrary::library_for_qml() const
 std::string CustomLibrary::component_kind(const QString & kind)
 {
     static const QStringList kinds = { "DFF", "TFF", "JKFF", "SRFF", "LATCH",
-                                       "ADDER", "MUX", "SHIFTER", "REGISTER" };
+                                       "ADDER", "MUX", "SHIFTER", "REGISTER", "CLOCK" };
     return kinds.contains(kind) ? kind.toLower().toStdString() : std::string();
 }
 
@@ -308,6 +309,7 @@ void CustomLibrary::read_params(const QVariantMap & params, ComponentWrapper & s
     s.bit_width = params.value("bits", 1).toUInt();
     s.op = params.value("op", "SLL").toString().toLower().toStdString();
     s.falling = params.value("falling", false).toBool();
+    s.half_period = params.value("halfPeriod", 10).toULongLong();
 }
 
 LazyGate CustomLibrary::lazy_gate(const QVariantMap & entry, const std::function< std::string(const QString &) > & net)
@@ -428,6 +430,13 @@ std::shared_ptr< const Module > CustomLibrary::build_module(const QString & name
             const Register::Edge e = component::register_edge(p.falling);
             m->addPrimitive([size, e](std::vector< Net * > i, std::vector< Net * > o, std::string n)
                             { return std::make_unique< Register >(std::move(i), std::move(o), std::move(n), size, e); },
+                            ins, outs_);
+        }
+        else if (type == "CLOCK")
+        {
+            const std::uint64_t half = p.half_period;
+            m->addPrimitive([half](std::vector< Net * >, std::vector< Net * > o, std::string n)
+                            { return std::make_unique< Clock >(o.at(0), std::move(n), half); },
                             ins, outs_);
         }
         else

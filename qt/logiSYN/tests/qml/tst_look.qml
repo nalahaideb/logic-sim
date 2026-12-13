@@ -25,7 +25,7 @@ SandboxTestCase {
         sb.setCustomLibrary({ half_adder: { inputs: ["A", "B"], outputs: ["SUM", "CARRY"], deps: [] } }, "/tmp/circuits")
         var parts = {}
         var kinds = ["AND", "NAND", "OR", "NOR", "XOR", "XNOR", "NOT", "BUF", "INPUT", "OUTPUT",
-                     "ADDER", "MUX", "SHIFTER", "REGISTER", "DFF", "TFF", "JKFF", "SRFF", "LATCH",
+                     "ADDER", "MUX", "SHIFTER", "CLOCK", "REGISTER", "DFF", "TFF", "JKFF", "SRFF", "LATCH",
                      "SPLITTER", "MERGER", "CUSTOM"]
         var params = { ADDER: { size: 4 }, MUX: { width: 4, bits: 2 }, SHIFTER: { op: "ROL", size: 4 },
                        REGISTER: { size: 4 }, TFF: { falling: true }, JKFF: { setReset: true },

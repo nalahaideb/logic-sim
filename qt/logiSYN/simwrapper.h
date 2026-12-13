@@ -35,7 +35,7 @@ public:
     /// Creates one simulator net per name; a name the core rejects only loses that net.
     void add_nets(const QList< QString > & wires);
     void add_gates(const std::vector< GateWrapper > & gates);
-    /// Flip-flops, latches and complex components (adder, mux, shifter, register); see component_wrapper.h.
+    /// Flip-flops, latches, clocks and complex components (adder, mux, shifter, register); see component_wrapper.h.
     void add_components(const std::vector< ComponentWrapper > & elements);
     /// One Input stimulus per INPUT item, driving its net; set_input() finds them by name.
     void add_inputs(const std::vector< InputWrapper > & inputs);

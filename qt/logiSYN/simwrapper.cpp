@@ -89,6 +89,8 @@ void SimWrapper::add_components(const std::vector< ComponentWrapper > & elements
                 sim_->addShifter(component::shifter_type(c.op), c.inputs, c.outputs, c.size);
             else if (c.kind == "register")
                 sim_->addRegister(c.inputs, c.outputs, c.size, "", component::register_edge(c.falling));
+            else if (c.kind == "clock")
+                sim_->addClock(c.outputs.at(0), "", c.half_period);
             else
                 qWarning() << "[SimWrapper::add_components]: unknown kind" << c.kind;
         }

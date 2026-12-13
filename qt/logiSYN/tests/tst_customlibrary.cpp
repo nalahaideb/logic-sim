@@ -230,6 +230,47 @@ private slots:
         QVERIFY(!lib.save(bad, "and4").isEmpty());          //over 32 bits
     }
 
+    //a clock inside a custom circuit: EN gates it to Y. Simulated, Y follows the clock while EN = 1;
+    //the preview shows "?" then (a clock has no settled value) but 0 while EN = 0
+    void clockInside()
+    {
+        QVariantMap clock = gate("CLOCK", {}, { "c" });
+        clock["params"] = QVariantMap{ { "halfPeriod", 2 } };
+        QVariantMap d;
+        d["name"] = "blinker";
+        d["inputs"] = QVariantList{ port("EN", "en") };
+        d["outputs"] = QVariantList{ port("Y", "y") };
+        d["netlist"] = QVariantMap{ { "nets", QStringList{ "en", "c", "y" } },
+                                    { "gates", QVariantList{ clock, gate("AND", { "c", "en" }, { "y" }) } } };
+        d["layout"] = QVariantMap();
+        CustomLibrary lib;
+        QCOMPARE(lib.save(d), QString());
+
+        SimWrapper sim;
+        sim.clear();
+        sim.add_nets({ "x", "out" });
+        sim.add_instance(*lib.module("blinker"), { sim.find_net("x") }, { sim.find_net("out") }, "b0");
+        sim.add_inputs({ { "X", "x", true } });
+        sim.initialize();
+        QSet< QString > seen;
+        for (int i = 0; i < 40 && sim.now() < 12; ++i)
+        {
+            sim.step();
+            seen << sim.net_values()["out"].toString();
+        }
+        QVERIFY2(seen.contains("0") && seen.contains("1"), qPrintable(QStringList(seen.values()).join(",")));
+
+        const QVariantMap pins{ { "EN", "x" }, { "Y", "out" } };
+        for (const bool en : { true, false })
+        {
+            std::vector< LazyGate > gates;
+            std::vector< std::string > nets{ "x", "out" };
+            QVERIFY(lib.flatten(custom("blinker", pins), "b0", gates, nets));
+            auto values = LazyEvaluator::evaluate(nets, gates, { { "x", en } });
+            QCOMPARE(values["out"], en ? LogicValue::UNKNOWN : LogicValue::LOW);
+        }
+    }
+
     //the inner circuit's ports change after the outer one was saved: still builds, missing port unconnected
     void innerPortsChanged()
     {

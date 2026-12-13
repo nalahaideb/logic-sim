@@ -140,6 +140,32 @@ private slots:
         QCOMPARE(s2, QStringList({ "1", "0" }));
         QCOMPARE(p2, QStringList({ "?", "?" }));
     }
+
+    // a clock starts LOW and switches every half period, forever; the preview never shows a value
+    void clock_togglesEveryHalfPeriod()
+    {
+        SimWrapper sim;
+        sim.clear();
+        sim.add_nets({ "clk" });
+        ComponentWrapper c; c.kind = "clock"; c.half_period = 3;
+        c.outputs = { sim.find_net("clk") };
+        sim.add_components({ c });
+        sim.initialize();
+        QMap< quint64, QString > at;                    // the clock's level after each step, by time
+        for (int i = 0; i < 20 && sim.now() <= 9; ++i)
+        {
+            sim.step();
+            at[sim.now()] = sim.net_values()["clk"].toString();
+        }
+        QCOMPARE(at.value(0), QString("0"));
+        QCOMPARE(at.value(3), QString("1"));
+        QCOMPARE(at.value(6), QString("0"));
+        QCOMPARE(at.value(9), QString("1"));
+        QVERIFY2(!sim.idle(), "a clock never goes quiet");
+
+        LazyGate g; g.kind = "clock"; g.outputs = { "clk" };
+        QCOMPARE(str(LazyEvaluator::evaluate({ "clk" }, { g }, {})["clk"]), QString("?"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestComponents)
