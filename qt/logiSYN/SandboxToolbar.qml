@@ -14,51 +14,22 @@ Row
 
     id: toolbar
     objectName: "toolbar"
-    // centred at the top: clear of the vertical scrollbar on the right
+    // centered at the top: clear of the vertical scrollbar on the right
     anchors.top: parent.top
     anchors.topMargin: 10
     anchors.horizontalCenter: parent.horizontalCenter
     spacing: 8
     z: 5
 
-    /// True while the help panel is open.
-    readonly property bool helpOpen: helpPanel.opened
-
-    /// Opens / closes the help panel ("?" button, F1).
-    function toggleHelp()
-    {
-        if (helpPanel.opened)
-            helpPanel.close()
-        else
-            helpPanel.open()
-    }
-
     // simulation time / status of the last update
     Text
     {
         anchors.verticalCenter: parent.verticalCenter
-        visible: sandbox.simStatus !== ""
+        objectName: "statusText"
+        // not while building (the live preview): only for a submitted simulation
+        visible: sandbox.simStatus !== "" && sandbox.simStatus !== "preview"
         text: (sandbox.simTime !== "" ? "t = " + sandbox.simTime + "  " : "") + sandbox.simStatus
-        color: sandbox.simStatus === "oscillation" ? Theme.textError : Theme.text
-    }
-
-    // help: every gesture and shortcut (HelpPanel.qml). The panel is parented to this button,
-    // so clicking "?" while it is open toggles it rather than closing and reopening it.
-    KeyButton
-    {
-        id: helpButton
-        objectName: "helpButton"
-        anchors.verticalCenter: parent.verticalCenter
-        text: "?"
-        fontPx: Theme.fontMark
-        latched: helpPanel.opened
-        onClicked: toolbar.toggleHelp()
-
-        HelpPanel
-        {
-            id: helpPanel
-            sandbox: toolbar.sandbox
-        }
+        color: sandbox.simStatus === "oscillation" ? Theme.boardError : Theme.boardText
     }
 
     // editor mode: circuit name, Done, Cancel (name is fixed when editing a saved circuit)

@@ -2,7 +2,7 @@ import QtQuick
 
 /**
  * @file KeyButton.qml
- * @brief A push button of the Sandbox UI: behaviour only. Its look is the button face Theme.qml picks
+ * @brief A push button of the Sandbox UI: behavior only. Its look is the button face Theme.qml picks
  *        (buttonFace; contract: KeyCap.qml).
  *
  * Like a real key: it sinks while pressed and springs back on release (no hover effect). A latched

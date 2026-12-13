@@ -56,7 +56,7 @@ message(STATUS "logiSYN version: ${LOGISYN_VERSION}")
 # ---------------------------------------------------------------------------
 qt_add_library(logisyn_sandbox STATIC)
 
-# Theme.qml: every colour / text size / timing of the UI, one shared instance
+# Theme.qml: every color / text size / timing of the UI, one shared instance
 set_source_files_properties(Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(logisyn_sandbox
@@ -68,22 +68,32 @@ qt_add_qml_module(logisyn_sandbox
         Part.qml            # one placed part / palette icon (state, mouse, pins)
         GateSymbol.qml      # drawable: simple gate symbol
         BoxSymbol.qml       # drawable: complex part box
-        TerminalSymbol.qml  # drawable: INPUT / OUTPUT
+        TerminalSymbol.qml  # drawable: the old INPUT / OUTPUT box (unused unless Theme points at it)
+        BrushedSteel.qml    # drawable: steel surface of panels and plates
+        MoldedPlastic.qml  # drawable: plastic surface of the sidebar, help, hover card
+        PanelShadow.qml     # drawable: shadow of a raised plastic panel
+        MetalPanel.qml      # INPUT / OUTPUT plate (used by the two below)
+        SwitchPanel.qml     # drawable: INPUT (metal panel, toggle switches)
+        LampPanel.qml       # drawable: OUTPUT (metal panel, red glass lamps)
         SelectionRing.qml   # drawable: selected part indicator
         KeyCap.qml          # drawable: button face (ivory keycap)
-        NetGlow.qml         # drawable: selected wire / junction indicator (canvas layer)
         GridLayer.qml       # drawable: board background (canvas layer)
         WireLayer.qml       # drawable: wires, junctions, bus labels (canvas layer)
-        GatePalette.qml     # sidebar sections and tiles
+        GatePalette.qml     # sidebar: selector dial, tiles, scroll wheel
+        SelectorDial.qml    # sidebar: the gate group knob (simple / complex / custom)
+        ScrollWheel.qml     # sidebar: the thumbwheel that scrolls the tiles
         SettingsBox.qml     # selected part's settings
         ZoomBar.qml         # zoom controls
-        Theme.qml           # colours, text sizes, animation timings (singleton)
+        Fader.qml           # vertical slider drawn as a synth fader (the zoom bar's)
+        Theme.qml           # colors, text sizes, animation timings (singleton)
         SandboxToolbar.qml  # mode / editor buttons
-        KeyButton.qml       # push button (behaviour; looks like Theme.buttonFace)
-        HelpPanel.qml       # "?" help: gestures and shortcuts
-        HoverCard.qml       # hover info window (wires, complex parts)
+        KeyButton.qml       # push button (behavior; looks like Theme.buttonFace)
+        HoverCard.qml       # hover info window (complex parts)
+        Oscilloscope.qml    # wire inspector (hover a wire)
+        SegmentDisplay.qml  # drawable: segment-display text (the oscilloscope's screen)
         geometry.js         # wire routing maths
-        parts.js            # part catalogue (pins, defaults)
+        surfaces.js         # repeating steel / plastic textures for canvases
+        parts.js            # part catalog (pins, defaults)
     SOURCES
         sandboxwindow.h sandboxwindow.cpp
         simwrapper.h simwrapper.cpp
@@ -92,7 +102,6 @@ qt_add_qml_module(logisyn_sandbox
         customlibrary.h customlibrary.cpp
         input_wrapper.h
         component_wrapper.h
-        storage_wrapper.h   # compatibility alias for component_wrapper.h
 )
 
 target_include_directories(logisyn_sandbox PUBLIC
@@ -115,8 +124,8 @@ qt_add_executable(logiSYN
     MANUAL_FINALIZATION
     main.cpp
     mainwindow.h mainwindow.cpp mainwindow.ui
-    glassbutton.h glassbutton.cpp
     keybutton.h keybutton.cpp
+    faceplate.h faceplate.cpp
     infowindow.h infowindow.cpp infowindow.ui
     settingswindow.h settingswindow.cpp settingswindow.ui
 )

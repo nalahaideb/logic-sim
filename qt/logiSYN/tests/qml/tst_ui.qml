@@ -23,14 +23,62 @@ SandboxTestCase {
         return spy
     }
 
-    function test_paletteSections() {
-        verify(item("tile_AND").visible, "Simple gates open by default")
-        verify(!item("tile_ADDER").visible, "Complex closed by default")
-        mouseClick(item("header_complex"))
-        verify(item("tile_ADDER").visible, "header click opens Complex")
-        mouseClick(item("header_complex"))
-        verify(!item("tile_ADDER").visible, "and closes it again")
-        verify(item("tile_INPUT").visible && item("tile_OUTPUT").visible, "I/O always visible")
+    // the selector dial picks which group of parts the sidebar lists
+    function test_gateDial() {
+        var dial = item("gateDial")
+        compare(sb.paletteCategory, "simple", "Simple by default")
+        verify(item("tile_AND").visible && item("tile_INPUT").visible && item("tile_OUTPUT").visible,
+               "the simple gates, with the I/O parts")
+        verify(findChild(sb.contentItem, "tile_ADDER") === null, "no complex parts listed")
+        mouseClick(item("dial_complex"))
+        compare(sb.paletteCategory, "complex", "clicking a name turns the dial to it")
+        tryCompare(dial, "pointer", dial.angleOf(1), 1000, "the knob points at it")
+        tryVerify(function() { return findChild(sb.contentItem, "tile_ADDER") !== null }, 1000, "complex parts listed")
+        verify(findChild(sb.contentItem, "tile_AND") === null, "and only them")
+        verify(!item("newCircuitKey").visible, "+ new only with the custom circuits")
+        mouseClick(item("dialKnob"))
+        compare(sb.paletteCategory, "custom", "clicking the knob turns it to the next position")
+        verify(item("newCircuitKey").visible)
+        mouseClick(item("dialKnob"))
+        compare(sb.paletteCategory, "simple", "and from the last back to the first")
+    }
+
+    // the scroll wheel stays in one place whichever group the dial shows (Custom's "+ new" and note
+    // are inside the list, not above it)
+    function test_scrollWheelStaysPut() {
+        var wheel = item("scrollWheel")
+        function at() { var r = wheel.mapToItem(null, 0, 0, wheel.width, wheel.height); return JSON.stringify([r.x, r.y, r.width, r.height]) }
+        var home = at()
+        var groups = ["complex", "custom", "simple"]
+        for (var i = 0; i < groups.length; ++i) {
+            sb.paletteCategory = groups[i]
+            wait(50)
+            compare(at(), home, "same place with " + groups[i])
+        }
+        var ed = makeSandbox({ editorMode: true, editName: "" })
+        var edWheel = findChild(ed.contentItem, "scrollWheel")
+        function edAt() { var r = edWheel.mapToItem(null, 0, 0, edWheel.width, edWheel.height); return JSON.stringify([r.x, r.y, r.width, r.height]) }
+        var edHome = edAt()
+        ed.paletteCategory = "custom"
+        wait(50)
+        compare(edAt(), edHome, "the editor's custom group (note, no + new) too")
+    }
+
+    // the scroll wheel turns with the list and scrolls it
+    function test_scrollWheel() {
+        var w = makeSandbox({ width: 1000, height: 520 })
+        w.paletteCategory = "complex"
+        var list = findChild(w.contentItem, "paletteList"), wheel = findChild(w.contentItem, "scrollWheel")
+        verify(list !== null && wheel !== null)
+        tryVerify(function() { return list.contentHeight > list.height }, 2000, "the complex parts overflow here")
+        compare(wheel.turn, 0)
+        mouseDrag(wheel, wheel.width / 2, wheel.height / 2 - 20, 0, 15)
+        verify(list.contentY > 0, "dragging the wheel down scrolls the list down")
+        verify(wheel.turn > 0, "and the wheel turned")
+        wheel.scrollBy(10000)
+        compare(list.contentY, list.contentHeight - list.height, "stops at the end")
+        w.paletteCategory = "simple"
+        compare(list.contentY, 0, "a new group starts at the top")
     }
 
     function test_paletteDragPlacesPart() {
@@ -47,6 +95,8 @@ SandboxTestCase {
 
     function test_customTileMenu() {
         sb.setCustomLibrary({ myx: { inputs: ["A"], outputs: ["Y"], deps: [] } }, "/tmp/circuits")
+        sb.paletteCategory = "custom"
+        tryVerify(function() { return findChild(sb.contentItem, "tile_myx") !== null }, 2000)
         var tile = item("tile_myx")
         verify(tile.visible, "custom tile shown")
         tryVerify(function() { return tile.width > 0 }, 2000, "new tile laid out")
@@ -138,6 +188,15 @@ SandboxTestCase {
         compare(sb.gates.length, 2)
         mouseClick(item("zoom_fit"))
         verify(sb.zoom < 1, "fit zooms out to show both parts")
+        // the fader is vertical with its maximum at the top: dragging the cap up zooms in, down zooms out
+        // (last: zooming scrolls the view)
+        sb.setZoom(1)
+        compare(slider.orientation, Qt.Vertical)
+        var cap = slider.handle
+        mouseDrag(cap, cap.width / 2, cap.height / 2, 0, -40)
+        verify(sb.zoom > 1.2, "dragged up: zoomed in to " + sb.zoom)
+        mouseDrag(cap, cap.width / 2, cap.height / 2, 0, 80)
+        verify(sb.zoom < 0.8, "dragged down: zoomed out to " + sb.zoom)
     }
 
     function test_toolbarModes() {
@@ -158,18 +217,25 @@ SandboxTestCase {
         compare(sb.gates.length, 0)
     }
 
-    // buttons are keys: the active mode's key and "?" while the help is open stay down
+    // the status at the top: nothing during the live preview, the time and state of a submitted simulation
+    function test_statusText() {
+        var status = item("statusText")
+        sb.applySimState({}, {}, "", "preview")
+        verify(!status.visible, "no \"preview\" text while building")
+        sb.applySimState({}, {}, "5", "idle")
+        verify(status.visible && status.text === "t = 5  idle", status.text)
+        sb.applySimState({}, {}, "42", "oscillation")
+        verify(status.visible && status.text.indexOf("oscillation") > 0, "the oscillation warning still shows")
+    }
+
+    // buttons are keys: the active mode's key stays down
     function test_latchingKeys() {
-        var instant = item("tool_instant"), step = item("tool_step"), help = item("helpButton")
+        var instant = item("tool_instant"), step = item("tool_step")
         tryCompare(instant, "level", 1, 1000, "the active mode starts down")
         compare(step.level, 0)
         mouseClick(step)
         tryCompare(step, "level", 1, 1000, "step latches")
         tryCompare(instant, "level", 0, 1000, "instant springs back")
-        mouseClick(help)
-        tryCompare(help, "level", 1, 1000, "? stays down while the help is open")
-        mouseClick(help)
-        tryCompare(help, "level", 0, 1000, "and comes back up when it closes")
     }
 
     function test_messageNotice() {
@@ -192,29 +258,10 @@ SandboxTestCase {
         return { x: p.x, y: p.y, w: itemA.width, h: itemA.height }
     }
 
-    function test_helpPanel() {
-        var texts = allItems(sb.contentItem).filter(function(o) { return o.text !== undefined && String(o.text).indexOf("drag: wire") === 0 })
-        compare(texts.length, 0, "the bottom cheat-sheet is gone")
-        var help = item("helpButton")
-        verify(!sb.helpOpen)
-        mouseClick(help)
-        tryVerify(function() { return sb.helpOpen }, 2000, "? opens the help")
-        mouseClick(help)
-        tryVerify(function() { return !sb.helpOpen }, 2000, "? again closes it")
-        keyClick(Qt.Key_F1)
-        tryVerify(function() { return sb.helpOpen }, 2000, "F1 opens it")
-        keyClick(Qt.Key_Escape)
-        tryVerify(function() { return !sb.helpOpen }, 2000, "Esc closes it")
-        mouseClick(help)
-        tryVerify(function() { return sb.helpOpen }, 2000)
-        mouseClick(sb.contentItem, 60, 15)      // the sidebar's "Gates" heading: outside the (large) panel
-        tryVerify(function() { return !sb.helpOpen }, 2000, "a click elsewhere closes it")
-    }
-
-    function test_toolbarCentredClearOfScrollbar() {
+    function test_toolbarCenteredClearOfScrollbar() {
         var vp = sb.viewportItem
         var tb = rectIn(item("toolbar"), vp)
-        verify(Math.abs(tb.x + tb.w / 2 - vp.width / 2) <= 2, "toolbar centred (" + (tb.x + tb.w / 2) + " vs " + vp.width / 2 + ")")
+        verify(Math.abs(tb.x + tb.w / 2 - vp.width / 2) <= 2, "toolbar centered (" + (tb.x + tb.w / 2) + " vs " + vp.width / 2 + ")")
         verify(tb.x + tb.w <= vp.width - 14, "toolbar clear of the vertical scrollbar")
         H.place(sb, "ADDER", 300, 300)      // selected -> settings box shows
         var box = rectIn(item("settingsBox"), vp)

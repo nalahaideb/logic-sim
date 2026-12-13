@@ -2,7 +2,7 @@ import QtQuick
 import QtTest
 import "Helpers.js" as H
 
-// Part catalogue (partSpec), settings changes and the settings box.
+// Part catalog (partSpec), settings changes and the settings box.
 SandboxTestCase {
     name: "Parts"
 
@@ -71,18 +71,18 @@ SandboxTestCase {
         compare(JSON.stringify(nl.outputs), JSON.stringify(sb.getOutputs()))
     }
 
-    // simple gate names sit inside the body, right of the pin leads, and never touch a pin
+    // simple gate names sit inside the plastic body (clear of its edge), centered, and never touch a pin
     function test_gateNamesClearOfPins() {
         for (var i = 0; i < sb.simpleKinds.length; ++i) {
             var g = H.place(sb, sb.simpleKinds[i], 40 + (i % 4) * 150, 40 + Math.floor(i / 4) * 120)
             var label = findChild(g, "nameLabel")
             verify(label !== null && label.visible, g.kind + " has a name")
             compare(label.text, g.kind)
-            verify(label.x >= 18, g.kind + " name right of the leads (x = " + label.x + ")")
-            verify(label.x + label.width <= g.width - 6, g.kind + " name inside the body")
-            verify(label.contentWidth <= label.width + 0.5, g.kind + " name fits its box (" + label.contentWidth + " / " + label.width + ")")
+            verify(label.x >= label.boxLeft - 0.5 && label.x + label.width <= label.boxRight + 0.5,
+                   g.kind + " label inside the body (" + label.x + ".." + (label.x + label.width) + " in "
+                   + label.boxLeft + ".." + label.boxRight + ")")
             var cx = label.x + label.width / 2
-            verify(Math.abs(cx - (label.boxLeft + label.boxRight) / 2) < 0.5, g.kind + " name centred in the body interior")
+            verify(Math.abs(cx - (label.boxLeft + label.boxRight) / 2) < 0.5, g.kind + " name centered in the body interior")
             for (var p = 0; p < g.inCount + g.outCount; ++p) {
                 var pin = H.pin(g, p)
                 var overlapX = pin.x < label.x + label.width && label.x < pin.x + pin.width

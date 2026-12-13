@@ -1,7 +1,7 @@
 .pragma library
 /**
  * @file parts.js
- * @brief The part catalogue for Sandbox.qml: default settings and the pin layout (core pin order)
+ * @brief The part catalog for Sandbox.qml: default settings and the pin layout (core pin order)
  *        of every placeable kind. Pure functions; custom circuits come from the library passed in.
  */
 
@@ -43,6 +43,34 @@ function numbered(prefix, n)
     return a
 }
 
+/// Layout of an INPUT / OUTPUT panel: one switch / lamp per bit in columns of 8, least significant bit
+/// at the top of the left column, under a strip for the caption. Room is kept on the left and bottom for
+/// the panel's sides (MetalPanel.qml draws them there).
+var BIT_PANEL = { caption: 24, pitch: 24, column: 29, perColumn: 8, pad: 7, bottom: 6, side: 4,
+                     minWidth: 72, busMinWidth: 96, digitWidth: 10 }   // room for the caption (Theme.fontPanel)
+
+/**
+ * @brief Gives an INPUT / OUTPUT spec its panel: size, and where each bit's switch / lamp is.
+ * @return @p spec with @c cells (center of bit k's switch / lamp, part coordinates) and @c cellSize (the
+ *         area around a center that belongs to that bit: what a double-click on an INPUT flips).
+ */
+function bitPanel(spec, bits)
+{
+    var L = BIT_PANEL
+    var columns = Math.ceil(bits / L.perColumn), rows = Math.min(bits, L.perColumn)
+    var digits = String(Math.pow(2, bits) - 1).length
+    var caption = bits === 1 ? L.minWidth : Math.max(L.busMinWidth, L.minWidth + L.digitWidth * digits)
+    spec.width = Math.max(caption, columns * L.column + 2 * L.pad) + L.side
+    spec.height = L.caption + rows * L.pitch + L.bottom + L.side
+    var left = L.side + (spec.width - L.side - columns * L.column) / 2
+    spec.cells = []
+    for (var k = 0; k < bits; ++k)
+        spec.cells.push({ x: left + (Math.floor(k / L.perColumn) + 0.5) * L.column,
+                             y: L.caption + (k % L.perColumn + 0.5) * L.pitch })
+    spec.cellSize = { width: L.column, height: L.pitch }
+    return spec
+}
+
 /**
  * @brief Everything about a part's shape: pins, title and size.
  * @param kind    Part kind ("AND", "ADDER", "CUSTOM", ...).
@@ -50,7 +78,8 @@ function numbered(prefix, n)
  * @param library Custom circuits (Sandbox.qml customLibrary), for CUSTOM parts.
  * @return <tt>{ ins, outs, inWidths, outWidths, title, box, width, height, params }</tt>: pin labels in
  *         the core's pin order and each pin's width in bits (1 except INPUT / OUTPUT / SPLITTER / MERGER buses and
- *         custom bus ports), @c box for labelled-box parts, @c terminal for INPUT / OUTPUT, and the merged settings.
+ *         custom bus ports), @c box for labeled-box parts, @c terminal for INPUT / OUTPUT, and the merged settings.
+ *         INPUT / OUTPUT also have @c cells and @c cellSize (bitPanel()).
  */
 function partSpec(kind, params, library)
 {
@@ -62,14 +91,15 @@ function partSpec(kind, params, library)
     case "INPUT": case "OUTPUT":
         // one pin, p.bits wide; wider box for the decimal value of a bus
         var digits = String(Math.pow(2, p.bits) - 1).length
-        return { ins: kind === "OUTPUT" ? ["A"] : [], outs: kind === "INPUT" ? ["Y"] : [],
-                 inWidths: kind === "OUTPUT" ? [p.bits] : [], outWidths: kind === "INPUT" ? [p.bits] : [],
-                 title: "", box: false, terminal: true,
-                 width: p.bits === 1 ? 60 : Math.max(80, 60 + 8 * digits), height: 36, params: p }
+        var terminal = { ins: kind === "OUTPUT" ? ["A"] : [], outs: kind === "INPUT" ? ["Y"] : [],
+                         inWidths: kind === "OUTPUT" ? [p.bits] : [], outWidths: kind === "INPUT" ? [p.bits] : [],
+                         title: "", box: false, terminal: true,
+                         width: p.bits === 1 ? 60 : Math.max(80, 60 + 8 * digits), height: 36, params: p }
+        return bitPanel(terminal, p.bits)
     case "NOT": case "BUF":
-        return { ins: ["A"], outs: ["Y"], inWidths: [1], outWidths: [1], title: kind, box: false, width: 80, height: 50, params: p }
+        return { ins: ["A"], outs: ["Y"], inWidths: [1], outWidths: [1], title: kind, box: false, width: 110, height: 50, params: p }
     case "AND": case "NAND": case "OR": case "NOR": case "XOR": case "XNOR":
-        return { ins: ["A", "B"], outs: ["Y"], inWidths: [1, 1], outWidths: [1], title: kind, box: false, width: 80, height: 50, params: p }
+        return { ins: ["A", "B"], outs: ["Y"], inWidths: [1, 1], outWidths: [1], title: kind, box: false, width: 110, height: 50, params: p }
     case "ADDER":       // {A0..An-1, B0..Bn-1, CIN} -> {S0..Sn-1, COUT}
         ins = numbered("A", p.size).concat(numbered("B", p.size), ["CIN"])
         outs = numbered("S", p.size).concat(["COUT"])
@@ -136,10 +166,11 @@ function partSpec(kind, params, library)
         return { ins: [], outs: [], inWidths: [], outWidths: [], title: kind, box: true, width: 100, height: 70, params: p }
     }
 
-    // box size: room for every pin (`pitch` apart) and for both label columns plus the title
+    // box size: room for every pin (`pitch` apart), both label columns and the title, plus the copper
+    // traces (10 px each side) between the pins and the block (BoxSymbol.qml)
     var longest = function(a) { var m = 0; for (var j = 0; j < a.length; ++j) m = Math.max(m, a[j].length); return m }
     var height = Math.max(70, pitch * (Math.max(ins.length, outs.length) + 1))
-    var width = Math.max(100, 24 + 7 * longest(ins) + 7 * longest(outs) + 8 * title.length + 20)
+    var width = Math.max(120, 24 + 7 * longest(ins) + 7 * longest(outs) + 8 * title.length + 40)
     return { ins: ins, outs: outs, title: title, box: true,
              inWidths: inWidths || ins.map(function() { return 1 }),
              outWidths: outWidths || outs.map(function() { return 1 }),

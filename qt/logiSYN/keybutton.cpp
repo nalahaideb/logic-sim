@@ -166,7 +166,7 @@ void KeyButton::paintEvent(QPaintEvent *)
     if (!isEnabled())
         p.setOpacity(0.5);
 
-    // 2. body: the silhouette in the bottom side's colour, then the left (or right) side over it
+    // 2. body: the silhouette in the bottom side's color, then the left (or right) side over it
     const QPolygonF body = hull({face.topLeft(), face.topRight(), face.bottomRight(), face.bottomLeft(),
                                  base.topLeft(), base.topRight(), base.bottomRight(), base.bottomLeft()});
     p.setBrush(look_.bottom);

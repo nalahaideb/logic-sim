@@ -1,4 +1,5 @@
 import QtQuick
+import "geometry.js" as Geometry
 
 /**
  * @file KeyCap.qml
@@ -61,24 +62,6 @@ Item
     implicitHeight: Math.ceil(legend.implicitHeight + 2 * padY + reachTop + reachBottom + 2 * margin) + 1
     opacity: button.dimmed ? Theme.keyDimmed : 1
 
-    // convex hull of points (monotone chain)
-    function hull(pts) {
-        pts.sort(function(a, b) { return a.x - b.x || a.y - b.y })
-        function turn(o, a, b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x) }
-        var h = []
-        for (var i = 0; i < pts.length; ++i) {
-            while (h.length >= 2 && turn(h[h.length - 2], h[h.length - 1], pts[i]) <= 0)
-                h.pop()
-            h.push(pts[i])
-        }
-        for (var j = pts.length - 2, lower = h.length + 1; j >= 0; --j) {
-            while (h.length >= lower && turn(h[h.length - 2], h[h.length - 1], pts[j]) <= 0)
-                h.pop()
-            h.push(pts[j])
-        }
-        h.pop()
-        return h
-    }
     function corners(r) {
         return [Qt.point(r.x, r.y), Qt.point(r.x + r.width, r.y),
                 Qt.point(r.x + r.width, r.y + r.height), Qt.point(r.x, r.y + r.height)]
@@ -90,14 +73,6 @@ Item
         anchors.fill: parent
         property rect face: cap.face
         onFaceChanged: requestPaint()
-
-        function polygon(ctx, pts) {
-            ctx.beginPath()
-            ctx.moveTo(pts[0].x, pts[0].y)
-            for (var i = 1; i < pts.length; ++i)
-                ctx.lineTo(pts[i].x, pts[i].y)
-            ctx.closePath()
-        }
 
         onPaint:
         {
@@ -111,14 +86,14 @@ Item
             ctx.fillStyle = Theme.keyHole
             ctx.fillRect(b.x - e, b.y - e, b.width + 2 * e, b.height + 2 * e)
 
-            // 2. body: the silhouette in the bottom side's colour, then the left (or right) side over it
-            var body = cap.hull(fc.concat(bc))
+            // 2. body: the silhouette in the bottom side's color, then the left (or right) side over it
+            var body = Geometry.convexHull(fc.concat(bc))
             ctx.fillStyle = Theme.keyBottom
-            polygon(ctx, body)
+            Geometry.tracePolygon(ctx, body)
             ctx.fill()
             var left = cap.toPanel.x <= 0
             ctx.fillStyle = Theme.keySide
-            polygon(ctx, left ? [fc[0], fc[3], bc[3], bc[0]] : [fc[1], fc[2], bc[2], bc[1]])
+            Geometry.tracePolygon(ctx, left ? [fc[0], fc[3], bc[3], bc[0]] : [fc[1], fc[2], bc[2], bc[1]])
             ctx.fill()
 
             // 3. top face, lit from the top-left
@@ -142,7 +117,7 @@ Item
             ctx.lineTo((left ? bc[3] : bc[2]).x, (left ? bc[3] : bc[2]).y)
             ctx.stroke()
             ctx.strokeStyle = Theme.keyEdge
-            polygon(ctx, body)
+            Geometry.tracePolygon(ctx, body)
             ctx.stroke()
         }
     }

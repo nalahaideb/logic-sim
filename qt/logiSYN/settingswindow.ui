@@ -13,7 +13,7 @@
   <property name="windowTitle">
    <string>Dialog</string>
   </property>
-  <widget class="QLabel" name="label">
+  <widget class="EngravedLabel" name="label">
    <property name="geometry">
     <rect>
      <x>50</x>
@@ -24,7 +24,7 @@
    </property>
    <property name="font">
     <font>
-     <pointsize>42</pointsize>
+     <pointsize>30</pointsize>
     </font>
    </property>
    <property name="text">
@@ -63,6 +63,11 @@
    <class>KeyButton</class>
    <extends>QPushButton</extends>
    <header>keybutton.h</header>
+  </customwidget>
+  <customwidget>
+   <class>EngravedLabel</class>
+   <extends>QLabel</extends>
+   <header>faceplate.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

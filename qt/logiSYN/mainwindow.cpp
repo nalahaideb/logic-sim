@@ -5,6 +5,7 @@
 
 #include "mainwindow.h"
 #include "./ui_mainwindow.h"
+#include "faceplate.h"
 #include "infowindow.h"
 #include "sandboxwindow.h"
 #include "settingswindow.h"
@@ -15,6 +16,7 @@ MainWindow::MainWindow(QWidget * parent)
     : QMainWindow(parent), ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+    faceplate::apply(this);     // molded plastic; the settings / info pages sit on it too
 
     //pages (reparented into the stacked widget below) and the sandbox, all owned by this window
     settings_page = new SettingsWindow;

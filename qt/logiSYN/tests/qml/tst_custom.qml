@@ -123,12 +123,12 @@ SandboxTestCase {
         verify(got.n === "my_not" && got.i.length === 1 && got.o[0].name === "Y0" && got.nl.gates[0].type === "NOT"
                && got.lay.gates.length === 3, "carries name, ports, netlist and layout")
 
-        var cancelled = false
-        ed.editor_cancel.connect(function() { cancelled = true })
+        var canceled = false
+        ed.editor_cancel.connect(function() { canceled = true })
         ed.requestCancel()
-        verify(!cancelled && ed.confirmOpen, "Cancel with changes asks first")
+        verify(!canceled && ed.confirmOpen, "Cancel with changes asks first")
         ed.answerConfirm(true)
-        verify(cancelled, "Yes -> editor_cancel")
+        verify(canceled, "Yes -> editor_cancel")
     }
 
     function test_editorHidesEditedCircuit() {

@@ -5,7 +5,7 @@ import QtQuick
  * @brief One placed part (or palette icon): its state, mouse handling and pins.
  *        Pins come from sandbox.partSpec(kind, params), in the core's pin order.
  *        What it looks like is drawn by swappable components picked in Theme.qml: the symbol
- *        (GateSymbol / BoxSymbol / TerminalSymbol) and the selection indicator (SelectionRing).
+ *        (GateSymbol / BoxSymbol / SwitchPanel / LampPanel) and the selection indicator (SelectionRing).
  */
 
 Item
@@ -23,7 +23,7 @@ Item
     property int gateId: -1
     readonly property var spec: sandbox.partSpec(kind, params)
     readonly property bool isTerminal: spec.terminal === true
-    readonly property bool isBox: spec.box === true      // complex parts: labelled box
+    readonly property bool isBox: spec.box === true      // complex parts: labeled box
     readonly property int inCount: spec.ins.length
     readonly property int outCount: spec.outs.length
     // pins can change only with settings (bits, SET/RESET, ...) or a custom circuit edit
@@ -52,6 +52,16 @@ Item
         return n === 1 ? height / 2 : (i === 0 ? height * 0.3 : height * 0.7)
     }
 
+    /// INPUT: the bit whose switch is at (x, y) (part coordinates), or -1 (parts.js bitPanel).
+    function switchAt(x, y)
+    {
+        var s = spec.cells || [], cell = spec.cellSize
+        for (var k = 0; k < s.length; ++k)
+            if (Math.abs(x - s[k].x) <= cell.width / 2 && Math.abs(y - s[k].y) <= cell.height / 2)
+                return k
+        return -1
+    }
+
     onXChanged: sandbox.partMoved()
     onYChanged: sandbox.partMoved()
 
@@ -63,7 +73,8 @@ Item
     {
         id: symbol
         anchors.fill: parent
-        readonly property url drawable: g.isTerminal ? Theme.terminalSymbol : g.isBox ? Theme.boxSymbol : Theme.gateSymbol
+        readonly property url drawable: g.kind === "INPUT" ? Theme.inputSymbol : g.kind === "OUTPUT" ? Theme.outputSymbol
+                                      : g.isBox ? Theme.boxSymbol : Theme.gateSymbol
         onDrawableChanged: setSource(drawable, { part: g })
         Component.onCompleted: setSource(drawable, { part: g })
     }
@@ -76,7 +87,7 @@ Item
         Component.onCompleted: if (!g.preview) setSource(Theme.partSelection, { part: g })
     }
 
-    // left: select (and drag to move), double-click toggles an INPUT; right: delete
+    // left: select (and drag to move), double-click flips an INPUT's switch; right: delete
     MouseArea
     {
         property real sx: 0
@@ -125,8 +136,12 @@ Item
         }
         onDoubleClicked: (mouse) =>
         {
-            if (mouse.button === Qt.LeftButton && g.kind === "INPUT")
-                sandbox.toggleInput(g)
+            if (mouse.button !== Qt.LeftButton || g.kind !== "INPUT")
+                return
+            // a 1-bit INPUT flips wherever it is double-clicked (as before); a bus only on a switch
+            var k = g.bits === 1 ? 0 : g.switchAt(mouse.x, mouse.y)
+            if (k >= 0)
+                sandbox.toggleInputBit(g, k)
         }
     }
 
@@ -150,19 +165,29 @@ Item
             // (|| "": bindings can briefly see the new spec before `active` updates)
             readonly property string pinLabel: (!active ? "" : (isOutput ? g.spec.outs[index - g.inCount] : g.spec.ins[index])) || ""
             property bool connected: false                   // set by sandbox.refreshPins()
-            readonly property real cx: g.x + x + width / 2    // centre, in canvas coordinates
+            readonly property real cx: g.x + x + width / 2    // center, in canvas coordinates
             readonly property real cy: g.y + y + height / 2
 
             width: 12
             height: 12
             radius: 6
-            // 1-bit: white when connected, dull when not; bus: its width colour (dull when not
+            // 1-bit: white when connected, dull when not; bus: its width color (dull when not
             // connected) inside a white ring
-            color: g.preview ? Theme.previewPin
+            readonly property color stateColor: g.preview ? Theme.previewPin
                  : bits > 1 ? (connected ? sandbox.busColor(bits) : sandbox.dull(sandbox.busColor(bits)))
                  : (connected ? sandbox.wireConnected : sandbox.wireDisconnected)
-            border.color: bits > 1 && !g.preview ? Theme.wireConnected : Theme.canvas
-            border.width: bits > 1 && !g.preview ? 2 : 1
+            // every pin is a metal ball, with that color as its ring
+            readonly property bool metal: true
+            color: stateColor
+            gradient: metal ? ball : null
+            border.color: metal ? stateColor : bits > 1 && !g.preview ? Theme.wireConnected : Theme.wireOutline
+            border.width: metal || (bits > 1 && !g.preview) ? 2 : 1
+            Gradient
+            {
+                id: ball
+                GradientStop { position: 0.0; color: Theme.chromeLight }
+                GradientStop { position: 1.0; color: Theme.chromeDark }
+            }
             visible: active
             x: isOutput ? g.width - 6 : -6
             readonly property int sideIndex: isOutput ? index - g.inCount : index

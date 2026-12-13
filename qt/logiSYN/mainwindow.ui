@@ -24,18 +24,18 @@
      </rect>
     </property>
     <widget class="QWidget" name="home">
-     <widget class="QLabel" name="label">
+     <widget class="Nameplate" name="label">
       <property name="geometry">
        <rect>
-        <x>50</x>
-        <y>40</y>
-        <width>251</width>
-        <height>71</height>
+        <x>40</x>
+        <y>36</y>
+        <width>330</width>
+        <height>78</height>
        </rect>
       </property>
       <property name="font">
        <font>
-        <pointsize>42</pointsize>
+        <pointsize>30</pointsize>
        </font>
       </property>
       <property name="text">
@@ -110,6 +110,11 @@
    <class>KeyButton</class>
    <extends>QPushButton</extends>
    <header>keybutton.h</header>
+  </customwidget>
+  <customwidget>
+   <class>Nameplate</class>
+   <extends>QLabel</extends>
+   <header>faceplate.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

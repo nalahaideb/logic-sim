@@ -9,7 +9,7 @@ Every command below is run from `qt/logiSYN/`. Build output goes to `build/`, wh
 |-----------|------------------------------------------|-----------------|
 | `dev`     | Debug app, for day-to-day work           | `build/dev`     |
 | `tests`   | Debug app + the logiSYN tests            | `build/tests`   |
-| `release` | Optimised, portable app (for packaging)  | `build/release` |
+| `release` | Optimized, portable app (for packaging)  | `build/release` |
 
 ```bash
 cmake --preset dev && cmake --build --preset dev

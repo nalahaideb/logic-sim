@@ -58,7 +58,6 @@ ApplicationWindow
     readonly property Item scrollView: view         // the Flickable: contentX / contentY = scroll offset
     // the canvas layers (see the Loaders in the viewport); a stand-in until they are loaded
     readonly property var gridLayer: gridLoader.item || noLayer
-    readonly property var selectionLayer: glowLoader.item || noLayer
     readonly property var wireLayer: wireLoader.item || noLayer
     readonly property var noLayer: ({ requestPaint: function() {} })
     readonly property Flickable boardView: view     // scroll position of the board
@@ -119,17 +118,18 @@ ApplicationWindow
     readonly property int gridSize: 10    // gates snap to this grid when dropped / moved
     readonly property int hoverDelay: 1500  // ms the mouse rests on a wire / part before its info window shows
 
-    // hover info window (HoverCard.qml): what the mouse rests on, where, and whether it is showing
+    // hover info window (HoverCard.qml / Oscilloscope.qml): what the mouse rests on, where, and whether it is showing
     property var hoverTarget: null      // { kind: "wire" | "junction" | "part", ref } or null
     property point hoverPos             // viewport pixels
     property bool hoverShown: false
     // a submitted circuit is being evaluated (instant / step) rather than previewed: no hover windows
     readonly property bool evaluating: simStatus !== "" && simStatus !== "preview"
     onEvaluatingChanged: if (evaluating) hideHover()
-    readonly property int pinStub: 14     // wires leave / enter a pin horizontally for this long
+    readonly property int pinStubOut: 14  // wires leave an output pin horizontally for this long
+    readonly property int pinStubIn: 24   // and enter an input pin for this long (room for the arrowhead)
     readonly property int detourMargin: 12 // feedback wires pass this far outside the gates
 
-    // wire / selection colours: see Theme.qml (kept here as names the parts and tests use)
+    // wire / selection colors: see Theme.qml (kept here as names the parts and tests use)
     readonly property color wireDisconnected: Theme.wireDisconnected
     readonly property color wireConnected: Theme.wireConnected
     readonly property color wireOff: Theme.wireOff
@@ -137,7 +137,7 @@ ApplicationWindow
     readonly property color wireUnknown: Theme.wireUnknown
     readonly property color wireUnevaluated: Theme.wireUnevaluated
     readonly property color selectColor: Theme.highlight
-    // buses: one colour per width tier (2-4, 5-8, 9-16, 17-32 bits); 1-bit wires are coloured by value
+    // buses: one color per width tier (2-4, 5-8, 9-16, 17-32 bits); 1-bit wires are colored by value
     readonly property var busColors: Theme.busColors
     readonly property int maxBusBits: 32
 
@@ -165,7 +165,7 @@ ApplicationWindow
      * @brief Board position of one end of a wire.
      * @param w A wire.
      * @param e @c "a" or @c "b".
-     * @return <tt>{ x, y }</tt>: the pin's centre, the junction, or the stored free-end point.
+     * @return <tt>{ x, y }</tt>: the pin's center, the junction, or the stored free-end point.
      */
     function endPos(w, e)
     {
@@ -206,8 +206,8 @@ ApplicationWindow
         var gb = isPin(w.b) ? w.b.gate : null
         // route from the "source-like" end: output pins first, directed ends before free ones
         if ((da === 0 && db !== 0) || (da === -1 && db === 1))
-            return Geometry.simplify(Geometry.routePts(B, db, gb, A, da, ga, pinStub, detourMargin).reverse())
-        return Geometry.simplify(Geometry.routePts(A, da, ga, B, db, gb, pinStub, detourMargin))
+            return Geometry.simplify(Geometry.routePts(B, db, gb, A, da, ga, pinStubOut, pinStubIn, detourMargin).reverse())
+        return Geometry.simplify(Geometry.routePts(A, da, ga, B, db, gb, pinStubOut, pinStubIn, detourMargin))
     }
 
     /**
@@ -257,11 +257,11 @@ ApplicationWindow
     }
 
     // ------------------------------------------------------------------
-    // Refresh after any edit: nets, pin colours, selection, repaint.
+    // Refresh after any edit: nets, pin colors, selection, repaint.
     // layout = true when the circuit itself changed (C++ recomputes the preview).
     // ------------------------------------------------------------------
     /**
-     * @brief Refresh after any edit: nets, pin colours, selection, repaint. Every edit ends here.
+     * @brief Refresh after any edit: nets, pin colors, selection, repaint. Every edit ends here.
      * @param layout True when the circuit itself changed: emits @c layout_changed, so C++ recomputes
      *               the preview and drops a submitted simulation. False for moves / toggles / selection.
      */
@@ -273,7 +273,6 @@ ApplicationWindow
         validateSelection()
         validateHover()
         wireLayer.requestPaint()
-        selectionLayer.requestPaint()
         if (layout)
             layout_changed()
     }
@@ -309,7 +308,7 @@ ApplicationWindow
     /**
      * @brief Zooms so the board point under viewport pixel (ax, ay) stays put.
      * @param z  New zoom, clamped to [minZoom, maxZoom].
-     * @param ax Anchor in viewport pixels; omitted = the centre of the view.
+     * @param ax Anchor in viewport pixels; omitted = the center of the view.
      * @param ay See @p ax.
      */
     function setZoom(z, ax, ay)
@@ -328,7 +327,7 @@ ApplicationWindow
         clampView()
     }
 
-    /// Next (@p dir = +1) / previous (-1) zoom preset, around the centre of the view.
+    /// Next (@p dir = +1) / previous (-1) zoom preset, around the center of the view.
     function zoomStep(dir)
     {
         var i
@@ -368,7 +367,7 @@ ApplicationWindow
         var m = 40
         var w = x1 - x0 + 2 * m, h = y1 - y0 + 2 * m
         zoom = Math.max(minZoom, Math.min(1, view.width / w, view.height / h))
-        // centre the box in the view
+        // center the box in the view
         view.contentX = (x0 - m) * zoom - (view.width - w * zoom) / 2
         view.contentY = (y0 - m) * zoom - (view.height - h * zoom) / 2
         clampView()
@@ -393,18 +392,16 @@ ApplicationWindow
         ctx.scale(zoom, zoom)
     }
 
-    /// A part moved (drag / undo): its wires and the selection glow follow.
+    /// A part moved (drag / undo): its wires follow.
     function partMoved()
     {
         wireLayer.requestPaint()
-        selectionLayer.requestPaint()
     }
 
     function repaintAll()
     {
         gridLayer.requestPaint()
         wireLayer.requestPaint()
-        selectionLayer.requestPaint()
     }
 
     // ------------------------------------------------------------------
@@ -413,7 +410,6 @@ ApplicationWindow
     function select(kind, ref)
     {
         selected = kind ? { kind: kind, ref: ref } : null
-        selectionLayer.requestPaint()
     }
 
     /// Drops the selection when the selected thing no longer exists (deleted / undone).
@@ -564,8 +560,7 @@ ApplicationWindow
             snapPin = pinAt(dragJunction.x, dragJunction.y)
             snapOk = !snapPin || widthsMatch(dragJunction, snapPin)
             wireLayer.requestPaint()
-            selectionLayer.requestPaint()
-        }
+            }
         else if (pressHit && Math.abs(x - pressX) + Math.abs(y - pressY) >= 4)
         {
             // dragging off a wire: put a junction there and draw a branch from it
@@ -673,7 +668,7 @@ ApplicationWindow
      * @brief Releases the active wire end at (x, y).
      *
      * - Dropped on a pin or junction: connects there.
-     * - Plain click, or dropped on its own other end: cancelled. A grabbed end goes back, a new
+     * - Plain click, or dropped on its own other end: canceled. A grabbed end goes back, a new
      *   wire disappears, a fresh junction split is undone; the click selects instead.
      * - Anywhere else: stays as a free (loose, dashed) end.
      *
@@ -800,18 +795,20 @@ ApplicationWindow
     }
 
     // ------------------------------------------------------------------
-    // Part catalogue. partSpec() is the single source of every part's pins (in the core's
+    // Part catalog. partSpec() is the single source of every part's pins (in the core's
     // pin order), title and size; params hold the per-part settings (bits, mux inputs, ...).
     // ------------------------------------------------------------------
     readonly property var simpleKinds: ["AND", "NAND", "OR", "NOR", "XOR", "XNOR", "NOT", "BUF"]
     readonly property var complexKinds: ["ADDER", "MUX", "SHIFTER", "REGISTER", "DFF", "TFF", "JKFF", "SRFF", "LATCH", "SPLITTER", "MERGER"]
     readonly property var shiftOps: ["SLL", "SRL", "SRA", "ROL", "ROR"]
+    /// The gate group the sidebar shows (its selector dial): "simple", "complex" or "custom".
+    property string paletteCategory: "simple"
     readonly property int maxPins: 40     // pin pool of parts whose pins can change (see the pins Repeater)
 
     /**
      * @brief Default settings of a kind (parts.js).
      *
-     * The catalogue lives in parts.js; partSpec() below reads customLibrary here, so bindings
+     * The catalog lives in parts.js; partSpec() below reads customLibrary here, so bindings
      * on it follow library changes.
      */
     function defaultParams(kind)
@@ -901,7 +898,7 @@ ApplicationWindow
         }
     }
 
-    /// Recolours pins: a pin is "connected" when its net reaches at least one other pin.
+    /// Recolors pins: a pin is "connected" when its net reaches at least one other pin.
     function refreshPins()
     {
         var n = nets()
@@ -950,13 +947,13 @@ ApplicationWindow
     /**
      * @brief Places a part dragged from the palette (or created by createPart()).
      *
-     * Uses the part's centre; released outside the visible canvas, the part is destroyed instead.
-     * Otherwise it is moved onto the board, snapped, labelled (INPUT / OUTPUT), selected, and
+     * Uses the part's center; released outside the visible canvas, the part is destroyed instead.
+     * Otherwise it is moved onto the board, snapped, labeled (INPUT / OUTPUT), selected, and
      * the placement becomes one undo step.
      */
     function dropGate(g)
     {
-        // the ghost is scaled about its centre, so the centre is the point to map
+        // the ghost is scaled about its center, so the center is the point to map
         var v = g.parent.mapToItem(viewport, g.x + g.width / 2, g.y + g.height / 2)
         var c = g.parent.mapToItem(world, g.x + g.width / 2, g.y + g.height / 2)
         if (v.x < 0 || v.y < 0 || v.x > viewport.width || v.y > viewport.height
@@ -1283,6 +1280,13 @@ ApplicationWindow
     {
         if (g.spec.params.bits === 1)
             setInputValue(g, g.value !== 0 ? 0 : 1)
+    }
+
+    /// Flips bit @p k of an INPUT (its switch k; one undo step, like setInputValue).
+    function toggleInputBit(g, k)
+    {
+        var p = Math.pow(2, k)
+        setInputValue(g, bitOf(g.value, k) ? g.value - p : g.value + p)
     }
 
     /**
@@ -1699,7 +1703,7 @@ ApplicationWindow
 
     /**
      * @brief C++ -> QML: one call per simulator or preview update.
-     * @param nets    <tt>{ netName: "0" / "1" / "X" / "Z" / "?" }</tt> (wire colours).
+     * @param nets    <tt>{ netName: "0" / "1" / "X" / "Z" / "?" }</tt> (wire colors).
      * @param outputs <tt>{ "Y0": "1", ... }</tt> (OUTPUT lamps).
      * @param time    Simulation ticks (empty for the preview).
      * @param status  @c "running", @c "idle", @c "oscillation" or @c "preview".
@@ -1732,31 +1736,31 @@ ApplicationWindow
         return bits <= 1 ? 0 : bits <= 4 ? 1 : bits <= 8 ? 2 : bits <= 16 ? 3 : 4
     }
 
-    /// The colour of a bus this wide (2-32 bits).
+    /// The color of a bus this wide (2-32 bits).
     function busColor(bits)
     {
         return busColors[Math.max(1, busTier(bits)) - 1]
     }
 
-    /// Wire thickness (board units): 4 for 1 bit, one more per width tier.
+    /// Wire thickness (board units, without its outline): 3 for 1 bit, then 5, 7, 9, 11 per width tier.
     function wireThickness(bits)
     {
-        return 4 + busTier(bits)
+        return 3 + 2 * busTier(bits)
     }
 
-    /// A dull version of @p c (mixed 60% into the canvas background): "not connected".
+    /// A dull version of @p c (mixed 60% into Theme.dullTone, a mid gray): "not connected".
     function dull(c)
     {
-        var bg = Qt.color(Theme.canvas), col = Qt.color(c)
+        var bg = Qt.color(Theme.dullTone), col = Qt.color(c)
         return Qt.rgba(col.r * 0.4 + bg.r * 0.6, col.g * 0.4 + bg.g * 0.6, col.b * 0.4 + bg.b * 0.6, 1)
     }
 
     /**
      * @brief How to draw a wire / junction on the net at @p end.
      *
-     * 1-bit wires are coloured by value (green 1, grey 0, purple not guaranteed, amber X / Z,
+     * 1-bit wires are colored by value (green 1, gray 0, purple not guaranteed, amber X / Z,
      * white connected without a value); buses by width tier. A wire that doesn't join two pins is
-     * the dull version of that colour, dashed.
+     * the dull version of that color, dashed.
      * @param end      An attached end (pin / junction), or null for a fully loose wire.
      * @param complete Both ends of the wire are attached (always true for a junction).
      * @return <tt>{ color, width, dashed, bits }</tt>.
@@ -1798,12 +1802,12 @@ ApplicationWindow
         var text = String(style.bits)
         ctx.font = "bold " + Theme.fontTiny + "px " + Theme.canvasFontFamily
         var w = ctx.measureText(text).width + 8, h = 14
-        var gap = style.width / 2 + 3
+        var gap = style.width / 2 + Theme.wireOutlineWidth + 3
         var x = m.horizontal ? m.x - w / 2 : m.x + gap
         var y = m.horizontal ? m.y + gap : m.y - h / 2
         ctx.setLineDash([])
         ctx.lineWidth = 1
-        ctx.fillStyle = Theme.panel
+        ctx.fillStyle = Theme.wireLabel
         ctx.strokeStyle = style.color
         ctx.beginPath()
         ctx.roundedRect(x, y, w, h, 3, 3)
@@ -1885,15 +1889,15 @@ ApplicationWindow
     }
 
     /**
-     * @brief Tiles of one palette section.
-     * @param id @c "simple", @c "complex", @c "custom" or @c "io".
+     * @brief Tiles of one gate group (the sidebar's selector dial).
+     * @param id @c "simple" (with INPUT / OUTPUT), @c "complex" or @c "custom".
      * @return <tt>[{ kind, params, label }]</tt>. In the editor, Custom leaves out the circuit being
      *         edited and anything containing it (no loops).
      */
     function sectionTiles(id)
     {
-        var kinds = id === "simple" ? simpleKinds : id === "complex" ? complexKinds
-                  : id === "io" ? ["INPUT", "OUTPUT"] : []
+        // the I/O parts are listed with the simple gates
+        var kinds = id === "simple" ? simpleKinds.concat(["INPUT", "OUTPUT"]) : id === "complex" ? complexKinds : []
         var out = []
         for (var i = 0; i < kinds.length; ++i)
             out.push({ kind: kinds[i], params: defaultParams(kinds[i]), label: kinds[i] })
@@ -2206,7 +2210,8 @@ ApplicationWindow
 
     // ------------------------------------------------------------------
     // Hover info window. The mouse resting hoverDelay ms on a wire / junction or a complex part
-    // shows HoverCard.qml; never while a submitted circuit is evaluated (instant / step).
+    // shows Oscilloscope.qml (wire / junction) or HoverCard.qml (part); never while a submitted circuit
+    // is evaluated (instant / step).
     // ------------------------------------------------------------------
 
     /// Only complex parts get a hover window (boxes: flip-flops, latch, adder, ..., custom circuits).
@@ -2322,6 +2327,55 @@ ApplicationWindow
         return (g.kind === "CUSTOM" ? g.params.name : g.kind) + "." + pin.pinLabel
     }
 
+    /// How a part is named on the oscilloscope: an INPUT / OUTPUT label, a custom circuit's name, else its kind.
+    function partName(g)
+    {
+        return g.isTerminal ? g.label : g.kind === "CUSTOM" ? g.params.name : g.kind
+    }
+
+    /**
+     * @brief What the oscilloscope shows for a wire / junction (a binding: values update while it shows).
+     * @return <tt>{ bits, value, from: [part names], to: [part names] }</tt>: the net's width; its value as a
+     *         decimal number (a bus), "0" / "1" / "X" / "Z" (one bit), "?" (not guaranteed or partly unknown),
+     *         or "" (no value / not connected); the parts driving it (their output pins) and the parts it
+     *         goes into (their input pins), each named once.
+     */
+    function scopeInfo(target)
+    {
+        var dummy = layoutVersion            // re-evaluate after canvas edits
+        var none = { bits: 1, value: "", from: [], to: [] }
+        if (!target || target.kind === "part")
+            return none
+        var end = target.kind === "junction" ? target.ref : (target.ref.a || target.ref.b)
+        if (!end)
+            return none
+        var n = nets()
+        var root = n.root(end)
+        var info = { bits: n.width(end), value: "", from: [], to: [] }
+        if (n.pinCount(end) >= 2)
+        {
+            var v = valueOf(n, end)
+            if (!Array.isArray(v))
+                info.value = v === undefined ? "" : v
+            else if (v.every(function(b) { return b === "0" || b === "1" }))
+                info.value = String(parseInt(v.join(""), 2))
+            else if (v.some(function(b) { return b !== undefined }))
+                info.value = "?"
+        }
+        for (var k = 0; k < gates.length; ++k)
+            for (var j = 0; j < gates[k].inCount + gates[k].outCount; ++j)
+            {
+                var pin = gates[k].pinRepeater.itemAt(j)
+                if (n.root(pin) !== root)
+                    continue
+                var list = pin.isOutput ? info.from : info.to
+                var name = partName(gates[k])
+                if (list.indexOf(name) < 0)
+                    list.push(name)
+            }
+        return info
+    }
+
     /**
      * @brief Contents of the hover window for @p target (a binding: values update while it shows).
      * @return <tt>{ title, lines: [text] }</tt>.
@@ -2393,16 +2447,7 @@ ApplicationWindow
         return { title: name ? "Net " + name : "Wire", lines: out }
     }
 
-    /// Opens / closes the help panel (toolbar "?" button, F1).
-    function toggleHelp()
-    {
-        toolbar.toggleHelp()
-    }
-
-    /// True while the help panel is open.
-    readonly property bool helpOpen: toolbar.helpOpen
-
-    /// Toolbar buttons (top centre of the canvas), by their label.
+    /// Toolbar buttons (top center of the canvas), by their label.
     function toolbarClick(name)
     {
         if (name === "instant" || name === "step")
@@ -2433,8 +2478,6 @@ ApplicationWindow
     Shortcut
     {
         sequence: "Escape"
-        // off while the help is open: its popup has its own Esc (two Esc shortcuts = neither fires)
-        enabled: !window.helpOpen
         onActivated: window.select(null)
     }
 
@@ -2442,7 +2485,6 @@ ApplicationWindow
     Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+=", "Ctrl++"]; onActivated: window.zoomStep(1) }
     Shortcut { sequences: [StandardKey.ZoomOut, "Ctrl+-"]; onActivated: window.zoomStep(-1) }
     Shortcut { sequence: "Ctrl+0"; onActivated: window.setZoom(1) }
-    Shortcut { sequence: "F1"; onActivated: window.toggleHelp() }
 
     Timer
     {
@@ -2461,7 +2503,7 @@ ApplicationWindow
     Shortcut { sequence: "Shift+Down"; onActivated: window.panBy(0, 200) }
 
     // ------------------------------------------------------------------
-    // One component for every placeable item (Part.qml; see partSpec for the catalogue).
+    // One component for every placeable item (Part.qml; see partSpec for the catalog).
     // createPart() is the only place that instantiates it.
     // ------------------------------------------------------------------
     Component
@@ -2489,19 +2531,13 @@ ApplicationWindow
             color: Theme.canvas
             clip: true
 
-            // canvas layers, bottom to top: board background, selected net glow, wires. Each is drawn by
+            // canvas layers, bottom to top: board background, wires. Each is drawn by
             // a component Theme.qml picks (contract: GridLayer.qml); window.gridLayer etc. point at them.
             Loader
             {
                 id: gridLoader
                 anchors.fill: parent
                 Component.onCompleted: setSource(Theme.gridLayer, { sandbox: window })
-            }
-            Loader
-            {
-                id: glowLoader
-                anchors.fill: parent
-                Component.onCompleted: setSource(Theme.netSelection, { sandbox: window })
             }
             Loader
             {
@@ -2617,16 +2653,17 @@ ApplicationWindow
             {
                 visible: window.editorMode && window.editorHint !== ""
                 anchors.top: parent.top
-                anchors.horizontalCenter: parent.horizontalCenter      // under the centred toolbar
+                anchors.horizontalCenter: parent.horizontalCenter      // under the centered toolbar
                 anchors.topMargin: 46
                 z: 5
                 text: window.editorHint
-                color: Theme.textError
+                color: Theme.boardError
                 font.pixelSize: Theme.fontBody
             }
 
-            // hover info window: wire value / complex part details (hoverInfo)
+            // hover info window: complex part details (hoverInfo); the oscilloscope for wires (scopeInfo)
             HoverCard { sandbox: window }
+            Oscilloscope { sandbox: window }
 
             // timed notice (showMessage)
             Rectangle
@@ -2640,7 +2677,8 @@ ApplicationWindow
                 height: messageText.implicitHeight + 14
                 radius: 4
                 color: Theme.panel
-                border.color: Theme.highlight
+                border.color: Theme.metalEdge
+                BrushedSteel {}
                 Text
                 {
                     id: messageText
@@ -2650,7 +2688,7 @@ ApplicationWindow
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     text: window.message
-                    color: Theme.textStrong
+                    color: Theme.panelTextStrong
                 }
                 Timer { id: messageTimer; interval: 4500; onTriggered: window.message = "" }
             }
@@ -2669,7 +2707,7 @@ ApplicationWindow
                 onAccepted: if (yesAction) yesAction()
             }
 
-            // zoom bar (bottom right): - [slider] + [100%] [fit]
+            // zoom bar (bottom right): + [fader] - [100%] [fit], in a column
             ZoomBar { sandbox: window }
 
             // toolbar: evaluation mode (instant / step), next (step mode only), custom circuit, undo;

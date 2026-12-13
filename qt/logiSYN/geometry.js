@@ -1,7 +1,8 @@
 .pragma library
 /**
  * @file geometry.js
- * @brief Pure wire-geometry helpers for Sandbox.qml (no state; positions are board coordinates).
+ * @brief Pure geometry helpers (no state): wire routes for Sandbox.qml (board coordinates) and the
+ *        outlines of drawn solids (KeyCap.qml, SwitchPanel.qml).
  */
 
 /**
@@ -18,15 +19,17 @@
  * @param B            End point.
  * @param db           Direction the wire leaves B.
  * @param gb           The part B belongs to, or null.
- * @param pinStub      Length of the stubs.
+ * @param outStub      Length of the stub out of an output pin.
+ * @param inStub       Length of the stub into an input pin (longer: it holds the arrowhead).
  * @param detourMargin How far feedback loops pass outside the parts.
  * @return The corner points, A first and B last (run simplify() on it).
  */
-function routePts(A, da, ga, B, db, gb, pinStub, detourMargin)
+function routePts(A, da, ga, B, db, gb, outStub, inStub, detourMargin)
 {
-    var S = pinStub, M = detourMargin
-    var A1 = da ? { x: A.x + da * S, y: A.y } : A
-    var B1 = db ? { x: B.x + db * S, y: B.y } : B
+    var M = detourMargin
+    function stub(d) { return d === 1 ? outStub : inStub }
+    var A1 = da ? { x: A.x + da * stub(da), y: A.y } : A
+    var B1 = db ? { x: B.x + db * stub(db), y: B.y } : B
     var pts = [A]
     if (da)
         pts.push(A1)
@@ -151,4 +154,38 @@ function midpoint(pts)
         half -= len
     }
     return { x: pts[0].x, y: pts[0].y, horizontal: true }
+}
+
+/**
+ * @brief Convex hull of points (monotone chain): the outline of a drawn solid (KeyCap, SwitchPanel).
+ * @param pts Points <tt>{ x, y }</tt> (sorted in place).
+ * @return The hull's corners, in order.
+ */
+function convexHull(pts)
+{
+    pts.sort(function(a, b) { return a.x - b.x || a.y - b.y })
+    function turn(o, a, b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x) }
+    var h = []
+    for (var i = 0; i < pts.length; ++i) {
+        while (h.length >= 2 && turn(h[h.length - 2], h[h.length - 1], pts[i]) <= 0)
+            h.pop()
+        h.push(pts[i])
+    }
+    for (var j = pts.length - 2, lower = h.length + 1; j >= 0; --j) {
+        while (h.length >= lower && turn(h[h.length - 2], h[h.length - 1], pts[j]) <= 0)
+            h.pop()
+        h.push(pts[j])
+    }
+    h.pop()
+    return h
+}
+
+/// Traces a closed polygon on a canvas context (fill or stroke it afterwards).
+function tracePolygon(ctx, pts)
+{
+    ctx.beginPath()
+    ctx.moveTo(pts[0].x, pts[0].y)
+    for (var i = 1; i < pts.length; ++i)
+        ctx.lineTo(pts[i].x, pts[i].y)
+    ctx.closePath()
 }

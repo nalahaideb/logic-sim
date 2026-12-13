@@ -14,7 +14,7 @@ class QVariantAnimation;
 
 /**
  * @struct KeyLook
- * @brief Every number and colour of a KeyButton's look, in one place.
+ * @brief Every number and color of a KeyButton's look, in one place.
  *
  * The key's top face is drawn flat and upright (edges parallel to the window);
  * its sides run from the face back to the panel in the direction side_angle.
