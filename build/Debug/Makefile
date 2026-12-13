@@ -429,6 +429,30 @@ src/Register.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/Register.cpp.s
 .PHONY : src/Register.cpp.s
 
+src/SegmentDisplay.o: src/SegmentDisplay.cpp.o
+.PHONY : src/SegmentDisplay.o
+
+# target to build an object file
+src/SegmentDisplay.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/SegmentDisplay.cpp.o
+.PHONY : src/SegmentDisplay.cpp.o
+
+src/SegmentDisplay.i: src/SegmentDisplay.cpp.i
+.PHONY : src/SegmentDisplay.i
+
+# target to preprocess a source file
+src/SegmentDisplay.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/SegmentDisplay.cpp.i
+.PHONY : src/SegmentDisplay.cpp.i
+
+src/SegmentDisplay.s: src/SegmentDisplay.cpp.s
+.PHONY : src/SegmentDisplay.s
+
+# target to generate assembly for a file
+src/SegmentDisplay.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_core.dir/build.make CMakeFiles/logicsim_core.dir/src/SegmentDisplay.cpp.s
+.PHONY : src/SegmentDisplay.cpp.s
+
 src/Shifter.o: src/Shifter.cpp.o
 .PHONY : src/Shifter.o
 
@@ -717,6 +741,30 @@ tests/test_register.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_register.cpp.s
 .PHONY : tests/test_register.cpp.s
 
+tests/test_segment_display.o: tests/test_segment_display.cpp.o
+.PHONY : tests/test_segment_display.o
+
+# target to build an object file
+tests/test_segment_display.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_segment_display.cpp.o
+.PHONY : tests/test_segment_display.cpp.o
+
+tests/test_segment_display.i: tests/test_segment_display.cpp.i
+.PHONY : tests/test_segment_display.i
+
+# target to preprocess a source file
+tests/test_segment_display.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_segment_display.cpp.i
+.PHONY : tests/test_segment_display.cpp.i
+
+tests/test_segment_display.s: tests/test_segment_display.cpp.s
+.PHONY : tests/test_segment_display.s
+
+# target to generate assembly for a file
+tests/test_segment_display.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/logicsim_tests.dir/build.make CMakeFiles/logicsim_tests.dir/tests/test_segment_display.cpp.s
+.PHONY : tests/test_segment_display.cpp.s
+
 tests/test_sequential.o: tests/test_sequential.cpp.o
 .PHONY : tests/test_sequential.o
 
@@ -882,6 +930,9 @@ help:
 	@echo "... src/Register.o"
 	@echo "... src/Register.i"
 	@echo "... src/Register.s"
+	@echo "... src/SegmentDisplay.o"
+	@echo "... src/SegmentDisplay.i"
+	@echo "... src/SegmentDisplay.s"
 	@echo "... src/Shifter.o"
 	@echo "... src/Shifter.i"
 	@echo "... src/Shifter.s"
@@ -918,6 +969,9 @@ help:
 	@echo "... tests/test_register.o"
 	@echo "... tests/test_register.i"
 	@echo "... tests/test_register.s"
+	@echo "... tests/test_segment_display.o"
+	@echo "... tests/test_segment_display.i"
+	@echo "... tests/test_segment_display.s"
 	@echo "... tests/test_sequential.o"
 	@echo "... tests/test_sequential.i"
 	@echo "... tests/test_sequential.s"

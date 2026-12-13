@@ -199,6 +199,7 @@ CMakeFiles/logicsim.dir/src/main.cpp.o: \
  /home/student/work/logic-sim/include/Module.h \
  /home/student/work/logic-sim/include/Mux.h \
  /home/student/work/logic-sim/include/Register.h \
+ /home/student/work/logic-sim/include/SegmentDisplay.h \
  /home/student/work/logic-sim/include/Shifter.h \
  /home/student/work/logic-sim/include/VcdWriter.h \
  /home/student/work/logic-sim/include/Simulator.h

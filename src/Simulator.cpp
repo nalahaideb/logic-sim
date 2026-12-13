@@ -136,6 +136,13 @@ Register& Simulator::addRegister(std::vector<Net*> inputs,
     return emplace<Register>(std::move(inputs), std::move(outputs), std::move(name), size, edge);
 }
 
+SegmentDisplay& Simulator::addSegmentDisplay(std::vector<Net*> inputs,
+                                             std::string name,
+                                             bool decimal_point)
+{
+    return emplace<SegmentDisplay>(std::move(inputs), std::move(name), decimal_point);
+}
+
 Input& Simulator::addInput(Net* output, std::string name, LogicValue initial)
 {
     return emplace<Input>(output, std::move(name), initial);
