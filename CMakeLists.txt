@@ -27,6 +27,7 @@ add_library(logicsim_core STATIC
     src/Mux.cpp
     src/Shifter.cpp
     src/Register.cpp
+    src/SegmentDisplay.cpp
 )
 
 target_include_directories(logicsim_core PUBLIC
@@ -87,6 +88,7 @@ if(LOGICSIM_BUILD_TESTS)
       mux
       shifter
       register
+      segment_display
     )
     set(test_sources tests/test_main.cpp)
     foreach(name IN LISTS LOGICSIM_TEST_FILES)
