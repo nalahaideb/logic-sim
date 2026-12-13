@@ -12,9 +12,9 @@ SandboxTestCase {
     name: "Look"
     when: windowShown
 
-    // a bigger window than the other tests: room for every part kind at once
+    // a bigger window than the other tests: room for every part kind at once (and the bus parts below them)
     function init() {
-        sb = makeSandbox({ width: 1400, height: 1000 })
+        sb = makeSandbox({ width: 1400, height: 1100 })
     }
 
     /// Smallest text allowed on screen at 100% zoom.
@@ -32,18 +32,21 @@ SandboxTestCase {
         var params = { ADDER: { size: 4 }, MUX: { width: 4, bits: 2 }, SHIFTER: { op: "ROL", size: 4 },
                        REGISTER: { size: 4 }, TFF: { falling: true }, JKFF: { setReset: true },
                        SPLITTER: { bits: 4 }, MERGER: { bits: 4 }, CUSTOM: { name: "half_adder" } }
-        // flow layout by real part size, inside the visible canvas
-        var x = 30, y = 30, rowH = 0
+        // flow layout by real part size, inside the visible canvas and below the toolbar (it floats over
+        // the canvas: a part under it would have toolbar pixels in its snapshot). Rows start on the
+        // 20 px dot grid, so a part growing doesn't change the dots behind the parts in later rows.
+        var x = 30, y = 70, rowH = 0
         for (var i = 0; i < kinds.length; ++i) {
             var spec = sb.partSpec(kinds[i], params[kinds[i]] || sb.defaultParams(kinds[i]))
-            if (x + spec.width > 1150) { x = 30; y += rowH + 50; rowH = 0 }
+            if (x + spec.width > 1150) { x = 30; y += Math.ceil((rowH + 50) / 20) * 20; rowH = 0 }
             parts[kinds[i]] = H.place(sb, kinds[i], x, y, params[kinds[i]])
             verify(parts[kinds[i]] !== null, kinds[i] + " placed")
             x += spec.width + 50
             rowH = Math.max(rowH, spec.height)
         }
         // wires: INPUT -> AND (1-bit, with sim value), a loose wire, a bus, a branch with a junction
-        var bin = H.place(sb, "INPUT", 30, 800, { bits: 8 }), bout = H.place(sb, "OUTPUT", 500, 800, { bits: 8 })
+        // (below the last row of parts, high enough that the 8-bit panels end above the scrollbar)
+        var bin = H.place(sb, "INPUT", 30, 840, { bits: 8 }), bout = H.place(sb, "OUTPUT", 500, 840, { bits: 8 })
         H.wireFrom(sb, H.pin(parts.INPUT, 0), H.pin(parts.AND, 0))
         H.wireFrom(sb, H.pin(parts.OUTPUT, 0), { x: parts.OUTPUT.x + 40, y: parts.OUTPUT.y + 90 })
         var bus = H.wireFrom(sb, H.pin(bin, 0), H.pin(bout, 0))
@@ -55,7 +58,7 @@ SandboxTestCase {
         parts.busIn = bin
         parts.busOut = bout
         sb.setZoom(1)
-        sb.select(null)          // drawing wires selects things; the ring / glow animations would make shots differ
+        sb.select(null)          // drawing wires selects things; the selection ring's animation would make shots differ
         return parts
     }
 
@@ -70,14 +73,6 @@ SandboxTestCase {
         wait(30)
     }
 
-    function helpPanel(win) {
-        var button = findChild(win.contentItem, "helpButton")
-        for (var i = 0; i < button.data.length; ++i)
-            if (button.data[i].objectName === "helpPanel")
-                return button.data[i]
-        return null
-    }
-
     function snap(item, name) {
         settle(sb)
         var problem = snapshots.check(item, name)
@@ -86,7 +81,9 @@ SandboxTestCase {
 
     function test_snapshotEmptyWindow() {
         snap(sb.contentItem, "window_empty")
-        mouseClick(findChild(sb.contentItem, "header_complex"))
+        mouseClick(findChild(sb.contentItem, "dial_complex"))
+        var dial = findChild(sb.contentItem, "gateDial")
+        tryVerify(function() { return !dial.turning }, 2000, "the knob has turned")
         snap(sb.contentItem, "window_complex_open")
     }
 
@@ -116,17 +113,20 @@ SandboxTestCase {
         tryVerify(function() { return card.visible && card.width > 0 }, 2000)
         snap(card, "hover_mux")
         sb.hoverShown = false
+        // the oscilloscope on the INPUT -> AND wire (value 1)
+        var inPin = H.pin(parts.INPUT, 0)
+        var scope = findChild(sb.contentItem, "oscilloscope")
+        sb.hoverTarget = { kind: "wire", ref: sb.wires.filter(function(w) { return w.a === inPin || w.b === inPin })[0] }
+        sb.hoverShown = true
+        tryVerify(function() { return scope.visible && scope.width > 0 }, 2000)
+        compare(scope.text, "BITS = 1\nVAL  = 1\nTO   = AND\nFROM = A")
+        snap(scope, "scope_wire")
+        sb.hoverShown = false
         // timed notice, toolbar status
         sb.showMessage("Saved \"half_adder\" to /tmp/circuits")
         snap(findChild(sb.contentItem, "messageText").parent, "message")
         sb.applySimState({}, {}, "42", "oscillation")
         snap(findChild(sb.contentItem, "toolbar"), "toolbar_status")
-        // help panel
-        sb.toggleHelp()
-        var help = helpPanel(sb)
-        tryVerify(function() { return sb.helpOpen && help.contentItem.height > 0 }, 2000)
-        snap(help.contentItem.parent, "help_panel")
-        sb.toggleHelp()
     }
 
     // the selection indicator (animated, so frozen for the shot)
@@ -138,7 +138,7 @@ SandboxTestCase {
         verify(!findChild(box, "partSelection").visible, "the other part doesn't")
         compare(ring.width, g.width)
         compare(ring.pad, 7)
-        verify(Qt.colorEqual(ring.color, sb.selectColor), "selection colour")
+        verify(Qt.colorEqual(ring.color, sb.selectColor), "selection color")
         ring.animated = false
         sb.viewportItem.forceActiveFocus()
         snap(ring.children[0], "selection_ring")
@@ -146,46 +146,6 @@ SandboxTestCase {
         verify(!ring.visible && findChild(box, "partSelection").visible, "selection moves")
         var icon = findChild(findChild(sb.contentItem, "tile_AND"), "partSelection")
         verify(icon === null, "palette icons have no indicator")
-    }
-
-    // the selected net's glow (animated, so frozen for the shot)
-    function test_netGlow() {
-        var a = H.place(sb, "INPUT", 100, 200), g = H.place(sb, "AND", 400, 300)
-        var w = H.wireFrom(sb, H.pin(a, 0), H.pin(g, 0))
-        var glow = sb.selectionLayer
-        sb.select(null)
-        verify(!glow.active, "nothing selected: no glow")
-        sb.select("wire", w)
-        verify(glow.active, "selected wire: glow")
-        verify(Qt.colorEqual(glow.color, sb.selectColor), "selection colour")
-        glow.animated = false
-        compare(glow.pulse, 0, "frozen at rest")
-        snap(sb.viewportItem, "selection_glow")
-        sb.select("gate", g)
-        verify(!glow.active, "a selected part has its own indicator, not the glow")
-    }
-
-    // the help panel opens under "?" but never over the sidebar, whatever the toolbar / window width
-    function test_helpStaysOnCanvas() {
-        var cases = [{ w: 1000, mode: "instant", status: "" }, { w: 1000, mode: "step", status: "" },
-                     { w: 1000, mode: "instant", status: "oscillation" }, { w: 760, mode: "step", status: "" }]
-        for (var i = 0; i < cases.length; ++i) {
-            var c = cases[i], win = makeSandbox({ width: c.w, height: 720 })
-            win.evalMode = c.mode
-            win.applySimState({}, {}, c.status ? "42" : "", c.status)
-            settle(win)
-            win.toggleHelp()
-            var panel = helpPanel(win)
-            tryVerify(function() { return panel.opened }, 2000)
-            settle(win)
-            var box = panel.contentItem.parent.mapToItem(null, 0, 0, panel.width, panel.height)
-            var vp = win.viewportItem.mapToItem(null, 0, 0, win.viewportItem.width, win.viewportItem.height)
-            var what = c.w + " px, " + c.mode + (c.status ? ", " + c.status : "")
-            verify(box.x >= vp.x - 0.5, what + ": panel left " + box.x + " is over the sidebar (canvas starts at " + vp.x + ")")
-            verify(box.x + box.width <= vp.x + vp.width + 0.5, what + ": panel runs off the canvas")
-            checkText(win, "help panel, " + what)
-            win.toggleHelp()
-        }
     }
 
     function test_snapshotEditor() {
@@ -265,15 +225,16 @@ SandboxTestCase {
                     out.push(describe(t) + " sticks out of its " + (box.objectName || "container"))
             }
             for (j = i + 1; j < texts.length; ++j)
-                // 2 px slack: line boxes include leading, so neighbouring lines may touch without the glyphs meeting
+                // 2 px slack: line boxes include leading, so neighboring lines may touch without the glyphs meeting
                 if (boxOf(texts[j]) === box && overlaps(r, paintedRect(texts[j]), 2))
                     out.push(describe(t) + " overlaps " + describe(texts[j]))
-            if (part)
+            if (part) {
                 for (j = 0; j < part.pinRepeater.count; ++j) {
                     var pin = part.pinRepeater.itemAt(j)
                     if (pin && pin.visible && overlaps(r, pin.mapToItem(null, 0, 0, pin.width, pin.height), 0.5))
                         out.push(describe(t) + " overlaps pin " + pin.pinLabel)
                 }
+            }
             var px = (t.font.pixelSize > 0 ? t.font.pixelSize : t.font.pointSize * 96 / 72) * scaleOf(t)
             if (minTextPx > 0 && !(part && part.preview) && px < minTextPx - 0.01)
                 out.push(describe(t) + " is " + px.toFixed(1) + " px (minimum " + minTextPx + ")")
@@ -308,8 +269,12 @@ SandboxTestCase {
 
     function test_textAllSectionsAndParts() {
         var parts = buildScene()
-        mouseClick(findChild(sb.contentItem, "header_complex"))
-        checkText(sb, "every part, every palette section")
+        var groups = ["simple", "complex", "custom"]
+        for (var g = 0; g < groups.length; ++g) {
+            sb.paletteCategory = groups[g]
+            checkText(sb, "every part, palette group " + groups[g])
+        }
+        sb.paletteCategory = "simple"
         var withSettings = ["INPUT", "busIn", "OUTPUT", "ADDER", "MUX", "SHIFTER", "REGISTER", "JKFF", "SPLITTER"]
         for (var i = 0; i < withSettings.length; ++i) {
             sb.select("gate", parts[withSettings[i]])
@@ -329,11 +294,8 @@ SandboxTestCase {
                        + "however narrow the window is")
         sb.applySimState({}, {}, "123456", "oscillation")
         checkText(sb, "notice + status")
-        sb.toggleHelp()
-        tryVerify(function() { return sb.helpOpen }, 2000)
-        verify(seesText(sb, "zoom around the cursor"), "the check reaches the help panel")
-        checkText(sb, "help panel")
-        sb.toggleHelp()
+        sb.paletteCategory = "custom"
+        tryVerify(function() { return findChild(sb.contentItem, "tile_half_adder") !== null }, 2000)
         var tile = findChild(sb.contentItem, "tile_half_adder")
         tile.menu.popup()
         tryVerify(function() { return tile.menu.opened }, 2000)

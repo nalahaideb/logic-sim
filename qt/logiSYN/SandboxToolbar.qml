@@ -14,59 +14,22 @@ Row
 
     id: toolbar
     objectName: "toolbar"
-    // centred at the top: clear of the vertical scrollbar on the right
+    // centered at the top: clear of the vertical scrollbar on the right
     anchors.top: parent.top
     anchors.topMargin: 10
     anchors.horizontalCenter: parent.horizontalCenter
     spacing: 8
     z: 5
 
-    /// True while the help panel is open.
-    readonly property bool helpOpen: helpPanel.opened
-
-    /// Opens / closes the help panel ("?" button, F1).
-    function toggleHelp()
-    {
-        if (helpPanel.opened)
-            helpPanel.close()
-        else
-            helpPanel.open()
-    }
-
     // simulation time / status of the last update
     Text
     {
         anchors.verticalCenter: parent.verticalCenter
-        visible: sandbox.simStatus !== ""
+        objectName: "statusText"
+        // not while building (the live preview): only for a submitted simulation
+        visible: sandbox.simStatus !== "" && sandbox.simStatus !== "preview"
         text: (sandbox.simTime !== "" ? "t = " + sandbox.simTime + "  " : "") + sandbox.simStatus
-        color: sandbox.simStatus === "oscillation" ? "#f85149" : "#c9d1d9"
-    }
-
-    // help: every gesture and shortcut (HelpPanel.qml). The panel is parented to this button,
-    // so clicking "?" while it is open toggles it rather than closing and reopening it.
-    Rectangle
-    {
-        id: helpButton
-        objectName: "helpButton"
-        anchors.verticalCenter: parent.verticalCenter
-        width: 26
-        height: 26
-        radius: 13
-        color: helpPanel.opened ? "#2f6feb" : (helpMouse.containsMouse ? "#4a5160" : "#3a404c")
-        Text { anchors.centerIn: parent; text: "?"; color: "white"; font.bold: true; font.pixelSize: 14 }
-        MouseArea
-        {
-            id: helpMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            onClicked: toolbar.toggleHelp()
-        }
-
-        HelpPanel
-        {
-            id: helpPanel
-            sandbox: toolbar.sandbox
-        }
+        color: sandbox.simStatus === "oscillation" ? Theme.boardError : Theme.boardText
     }
 
     // editor mode: circuit name, Done, Cancel (name is fixed when editing a saved circuit)
@@ -87,26 +50,18 @@ Row
     Repeater
     {
         model: sandbox.editorMode ? ["Done", "Cancel"] : []
-        delegate: Rectangle
+        delegate: KeyButton
         {
             objectName: "tool_" + modelData
-            readonly property bool ok: modelData !== "Done" || sandbox.editorHint === ""
-            width: 70
-            height: 30
-            radius: 4
-            color: modelData === "Done" ? (ok ? "#2ea043" : "#3a404c") : "#3a404c"
-            opacity: ok ? 1.0 : 0.5
-            Text { anchors.centerIn: parent; text: modelData; color: "white" }
-            MouseArea
+            anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+            text: modelData
+            dimmed: modelData === "Done" && sandbox.editorHint !== ""   // not a valid circuit yet
+            onClicked:
             {
-                anchors.fill: parent
-                onClicked:
-                {
-                    if (modelData === "Done")
-                        sandbox.finishEditor(sandbox.circuitName)
-                    else
-                        sandbox.requestCancel()
-                }
+                if (modelData === "Done")
+                    sandbox.finishEditor(sandbox.circuitName)
+                else
+                    sandbox.requestCancel()
             }
         }
     }
@@ -115,25 +70,16 @@ Row
     {
         model: sandbox.editorMode ? ["undo"] : ["instant", "step", "next", "custom circuit", "undo"]
 
-        delegate: Rectangle
+        delegate: KeyButton
         {
             objectName: "tool_" + modelData
-            readonly property bool isMode: modelData === "instant" || modelData === "step"
-
+            anchors.verticalCenter: parent ? parent.verticalCenter : undefined
             visible: modelData !== "next" || sandbox.evalMode === "step"
-            width: modelData === "custom circuit" ? 110 : 70
-            height: 30
-            radius: 4
-            color: (isMode && sandbox.evalMode === modelData) ? "#2f6feb" : "#3a404c"
-            opacity: (modelData === "undo" && sandbox.undoDepth === 0) ? 0.4 : 1.0
-
-            Text { anchors.centerIn: parent; text: modelData; color: "white" }
-
-            MouseArea
-            {
-                anchors.fill: parent
-                onClicked: sandbox.toolbarClick(modelData)
-            }
+            text: modelData
+            // the active mode stays down, like a latching key
+            latched: (modelData === "instant" || modelData === "step") && sandbox.evalMode === modelData
+            dimmed: modelData === "undo" && sandbox.undoDepth === 0
+            onClicked: sandbox.toolbarClick(modelData)
         }
     }
 }

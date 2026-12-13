@@ -3,7 +3,8 @@ import QtQuick.Controls
 
 /**
  * @file ZoomBar.qml
- * @brief Bottom-right zoom controls: - [slider] + [100%] [fit].
+ * @brief Bottom-right zoom controls, in a column: [+], the zoom fader (Fader.qml: up zooms in), [−],
+ *        [100%] (shows the zoom; click to reset it) and [fit].
  */
 
 Rectangle
@@ -16,30 +17,33 @@ Rectangle
     anchors.rightMargin: 18
     anchors.bottomMargin: 18
     z: 5
-    width: zoomRow.width + 12
-    height: 36
+    width: zoomColumn.width + 12
+    height: zoomColumn.height + 12
     radius: 4
-    color: "#2b2f38"
-    opacity: 0.95
+    // a plastic faceplate like the sidebar's, raised above the steel board
+    color: Theme.plastic
+    border.color: Theme.metalEdge
 
-    Row
+    PanelShadow { spread: 6 }
+    MoldedPlastic { bevel: 4 }
+
+    Column
     {
-        id: zoomRow
+        id: zoomColumn
         anchors.centerIn: parent
         spacing: 6
 
         Repeater
         {
-            model: ["−"]
+            model: ["+"]
             delegate: zoomButton
         }
 
-        Slider
+        Fader
         {
             id: zoomSlider
             objectName: "zoomSlider"
-            anchors.verticalCenter: parent.verticalCenter
-            width: 120
+            anchors.horizontalCenter: parent.horizontalCenter
             // log scale: 100% sits in the middle-ish and both halves feel even
             from: Math.log(sandbox.minZoom)
             to: Math.log(sandbox.maxZoom)
@@ -55,7 +59,7 @@ Rectangle
 
         Repeater
         {
-            model: ["+", Math.round(sandbox.zoom * 100) + "%", "fit"]
+            model: ["−", Math.round(sandbox.zoom * 100) + "%", "fit"]
             delegate: zoomButton
         }
     }
@@ -68,18 +72,18 @@ Rectangle
         {
             objectName: modelData === "+" ? "zoom_in" : modelData === "−" ? "zoom_out"
                       : modelData === "fit" ? "zoom_fit" : "zoom_reset"
-            anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+            anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
             width: modelData.length > 1 ? 46 : 26
             height: 26
             radius: 4
-            color: zma.containsMouse ? "#4a5160" : "#3a404c"
+            color: zma.containsMouse ? Theme.controlHover : Theme.control
 
             Text
             {
                 anchors.centerIn: parent
                 text: modelData
-                color: "white"
-                font.pixelSize: modelData.length > 1 ? 12 : 16
+                color: Theme.textStrong
+                font.pixelSize: modelData.length > 1 ? Theme.fontBody : Theme.fontSymbol
             }
 
             MouseArea

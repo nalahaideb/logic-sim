@@ -102,6 +102,58 @@ SandboxTestCase {
         compare(sb.decimalOf("1?11"), "?")
     }
 
+    // an INPUT is a panel of switches, one per bit (columns of 8, bit 0 at the top left):
+    // double-clicking a switch flips that bit
+    function test_inputSwitches() {
+        var a = H.place(sb, "INPUT", 40, 100, { bits: 12 })
+        var s = a.spec.cells
+        compare(s.length, 12, "one switch per bit")
+        verify(s[1].x === s[0].x && s[1].y > s[0].y, "bit 1 under bit 0")
+        verify(s[8].x > s[7].x && s[8].y === s[0].y, "bit 8 starts the next column")
+        spy.clear(); spy.target = sb; spy.signalName = "input_toggled"
+        mouseDoubleClickSequence(a, s[9].x, s[9].y)
+        compare(a.value, 512, "switch 9 flips bit 9")
+        compare(JSON.stringify(spy.signalArguments.map(function(x) { return x[0] + "=" + x[1] })), '["A[9]=true"]',
+                "C++ hears the one bit")
+        mouseDoubleClickSequence(a, s[0].x, s[0].y)
+        compare(a.value, 513)
+        mouseDoubleClickSequence(a, s[9].x, s[9].y)
+        compare(a.value, 1, "and back")
+        mouseDoubleClickSequence(a, a.width / 2, 8)
+        compare(a.value, 1, "the caption isn't a switch")
+        sb.undo()
+        compare(a.value, 513, "each flip is one undo step")
+
+        // a 1-bit INPUT flips wherever it is double-clicked, as before
+        var b = H.place(sb, "INPUT", 300, 100)
+        mouseDoubleClickSequence(b, b.width / 2, 8)
+        compare(b.value, 1)
+        mouseDoubleClickSequence(b, b.spec.cells[0].x, b.spec.cells[0].y)
+        compare(b.value, 0)
+    }
+
+    // an OUTPUT is a panel of lamps, one per bit, laid out like the INPUT's switches:
+    // 1 lights a lamp, 0 leaves it dark, an unknown bit glows dimly
+    function test_outputLamps() {
+        var y = H.place(sb, "OUTPUT", 40, 100, { bits: 4 }), z = H.place(sb, "OUTPUT", 300, 100)
+        function lamps(o) {
+            var out = []
+            for (var k = 0; k < o.bits; ++k)
+                out.push(findChild(o, "lamp" + k).lit)
+            return out.join(",")
+        }
+        compare(lamps(y), "dim,dim,dim,dim", "not simulated yet: unknown")
+        compare(lamps(z), "dim")
+        verify(y.spec.cells[1].y > y.spec.cells[0].y, "bit 1 under bit 0")
+        sb.applySimState({}, { "Y0[0]": "1", "Y0[1]": "0", "Y0[2]": "X", "Y0[3]": "1", Y1: "1" }, "", "idle")
+        compare(lamps(y), "on,off,dim,on", "bit 0 at the top")
+        compare(lamps(z), "on")
+        sb.applySimState({}, { Y1: "0" }, "", "idle")
+        compare(lamps(z), "off")
+        sb.applySimState({}, { Y1: "Z" }, "", "idle")
+        compare(lamps(z), "dim")
+    }
+
     function test_widthMismatchRefused() {
         var a = H.place(sb, "INPUT", 40, 100, { bits: 4 }), and = H.place(sb, "AND", 400, 100)
         var t = H.pin(and, 0)
@@ -156,13 +208,13 @@ SandboxTestCase {
         compare([1, 2, 4, 5, 8, 9, 16, 17, 32].map(sb.busTier).join(","), "0,1,1,2,2,3,3,4,4", "width tiers")
         verify(sb.wireThickness(1) < sb.wireThickness(4) && sb.wireThickness(4) < sb.wireThickness(8)
                && sb.wireThickness(8) < sb.wireThickness(16) && sb.wireThickness(16) < sb.wireThickness(32), "thicker per tier")
-        var colours = [2, 5, 9, 17].map(function(b) { return String(sb.busColor(b)) })
-        compare(colours.filter(function(c, i) { return colours.indexOf(c) === i }).length, 4, "one colour per tier")
+        var colors = [2, 5, 9, 17].map(function(b) { return String(sb.busColor(b)) })
+        compare(colors.filter(function(c, i) { return colors.indexOf(c) === i }).length, 4, "one color per tier")
 
         var c = splitCircuit()
         var n = sb.nets()
         var bus = sb.wireStyle(n, c.bus.a, true)
-        verify(bus.bits === 4 && !bus.dashed && Qt.colorEqual(bus.color, sb.busColor(4)), "connected bus: tier colour, solid")
+        verify(bus.bits === 4 && !bus.dashed && Qt.colorEqual(bus.color, sb.busColor(4)), "connected bus: tier color, solid")
         var loose = H.wireFrom(sb, { x: 600, y: 500 }, { x: 680, y: 560 })
         var ls = sb.wireStyle(sb.nets(), null, false)
         verify(ls.dashed && Qt.colorEqual(ls.color, sb.dull(sb.wireConnected)), "loose 1-bit wire: dull white, dashed")
@@ -175,7 +227,8 @@ SandboxTestCase {
         compare(String(andOut.color), String(sb.wireOn), "1-bit wires still show their value")
 
         var dpin = sb.pinByLabel(c.sp, "D")
-        verify(Qt.colorEqual(dpin.border.color, "white") && Qt.colorEqual(dpin.color, sb.busColor(4)), "bus pin: tier colour in a white ring")
+        verify(dpin.metal && Qt.colorEqual(dpin.border.color, sb.busColor(4)),
+               "bus pin: a metal ball with a ring of its tier color")
         compare(dpin.width, H.pin(c.and, 0).width, "same size as other pins")
     }
 

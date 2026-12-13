@@ -1,4 +1,4 @@
-.PHONY: all config build run r test t release doxygen d clean c
+.PHONY: all config build run r test t release doxygen d logisyn logisyn-run clean c
 
 # Build type. Override on the command line: make run TYPE=Release
 #   Debug          -g            no optimization, asserts on, sanitizers on
@@ -55,6 +55,24 @@ doxygen:
 	@echo "PDF written to $(DOXY_PDF)"
 
 d: doxygen
+
+# logiSYN (the Qt app) as one AppImage: builds it, runs its tests, packs it with its libraries.
+# Output: qt/logiSYN/build/dist/logiSYN-<version>-x86_64.AppImage. Script options go in ARGS, e.g.
+#   make logisyn ARGS=--skip-tests      make logisyn ARGS=v0.3.0   (package a git tag)
+logisyn:
+	bash qt/logiSYN/packaging/make-appimage.sh $(ARGS)
+
+# Starts the newest logiSYN AppImage in qt/logiSYN/build/dist, building one first if there is none.
+# It runs the last one built: after changing the code, make logisyn again.
+LOGISYN_DIST := qt/logiSYN/build/dist
+logisyn-run:
+	@app=$$(ls -t $(LOGISYN_DIST)/logiSYN-*-x86_64.AppImage 2>/dev/null | head -n 1); \
+	if [ -z "$$app" ]; then \
+		$(MAKE) logisyn || exit 1; \
+		app=$$(ls -t $(LOGISYN_DIST)/logiSYN-*-x86_64.AppImage | head -n 1); \
+	fi; \
+	echo "running $$app"; \
+	"$$app"
 
 clean:
 	rm -rf build

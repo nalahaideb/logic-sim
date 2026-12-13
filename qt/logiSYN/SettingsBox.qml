@@ -30,13 +30,16 @@ Rectangle
     anchors.left: parent.left
     anchors.top: parent.top
     anchors.leftMargin: 10
-    anchors.topMargin: 50          // below the centred toolbar
+    anchors.topMargin: 50          // below the centered toolbar
     z: 6
     width: settingsCol.implicitWidth + 20
     height: settingsCol.implicitHeight + 16
     radius: 4
-    color: "#2b2f38"
-    border.color: "#3a404c"
+    color: Theme.plastic
+    border.color: Theme.metalEdge
+
+    PanelShadow { spread: 6 }
+    MoldedPlastic { bevel: 4 }
 
     ColumnLayout
     {
@@ -50,16 +53,18 @@ Rectangle
             text: !settingsBox.part ? ""
                   : settingsBox.part.isTerminal ? (settingsBox.k === "INPUT" ? "Input port" : "Output port")
                   : settingsBox.part.spec.title + " settings"
-            color: "white"
+            color: Theme.panelTextStrong
+            style: Text.Raised
+            styleColor: Theme.metalShine
             font.bold: true
-            font.pixelSize: 13
+            font.pixelSize: Theme.fontTitle
         }
 
         // editor: port name of an INPUT / OUTPUT (Enter or leaving the field applies it)
         RowLayout
         {
             visible: sandbox.editorMode && (settingsBox.k === "INPUT" || settingsBox.k === "OUTPUT")
-            Text { text: "name"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+            Text { text: "name"; color: Theme.panelText; Layout.preferredWidth: 50 }
             TextField
             {
                 id: portField
@@ -84,7 +89,7 @@ Rectangle
         RowLayout
         {
             visible: settingsBox.k === "INPUT" || settingsBox.k === "OUTPUT" || settingsBox.k === "SPLITTER" || settingsBox.k === "MERGER"
-            Text { text: "width"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+            Text { text: "width"; color: Theme.panelText; Layout.preferredWidth: 50 }
             SpinBox
             {
                 id: busSpin
@@ -96,14 +101,14 @@ Rectangle
                 onValueModified: settingsBox.change("bits", value)
             }
             Binding { target: busSpin; property: "value"; value: settingsBox.p.bits || 1 }
-            Text { text: "bits"; color: "#c9d1d9" }
+            Text { text: "bits"; color: Theme.panelText }
         }
 
         // value of a bus INPUT, in decimal (a 1-bit INPUT toggles with a double-click)
         RowLayout
         {
             visible: settingsBox.k === "INPUT" && (settingsBox.p.bits || 1) > 1
-            Text { text: "value"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+            Text { text: "value"; color: Theme.panelText; Layout.preferredWidth: 50 }
             TextField
             {
                 id: valueField
@@ -124,8 +129,8 @@ Rectangle
             Text
             {
                 text: "max " + (Math.pow(2, settingsBox.p.bits || 1) - 1)
-                color: "#6e7681"
-                font.pixelSize: 11
+                color: Theme.panelTextMuted
+                font.pixelSize: Theme.fontSmall
             }
         }
 
@@ -133,7 +138,7 @@ Rectangle
         RowLayout
         {
             visible: settingsBox.k === "ADDER" || settingsBox.k === "SHIFTER" || settingsBox.k === "REGISTER"
-            Text { text: "bits"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+            Text { text: "bits"; color: Theme.panelText; Layout.preferredWidth: 50 }
             SpinBox
             {
                 id: sizeSpin
@@ -151,7 +156,7 @@ Rectangle
         RowLayout
         {
             visible: settingsBox.k === "MUX"
-            Text { text: "inputs"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+            Text { text: "inputs"; color: Theme.panelText; Layout.preferredWidth: 50 }
             SpinBox
             {
                 id: widthSpin
@@ -166,7 +171,7 @@ Rectangle
         RowLayout
         {
             visible: settingsBox.k === "MUX"
-            Text { text: "bits"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+            Text { text: "bits"; color: Theme.panelText; Layout.preferredWidth: 50 }
             SpinBox
             {
                 id: bitsSpin
@@ -183,7 +188,7 @@ Rectangle
         RowLayout
         {
             visible: settingsBox.k === "SHIFTER"
-            Text { text: "op"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+            Text { text: "op"; color: Theme.panelText; Layout.preferredWidth: 50 }
             ComboBox
             {
                 id: opCombo
@@ -199,7 +204,7 @@ Rectangle
         RowLayout
         {
             visible: settingsBox.k === "REGISTER" || settingsBox.isFF
-            Text { text: "edge"; color: "#c9d1d9"; Layout.preferredWidth: 50 }
+            Text { text: "edge"; color: Theme.panelText; Layout.preferredWidth: 50 }
             ComboBox
             {
                 id: edgeCombo
@@ -219,7 +224,7 @@ Rectangle
             visible: settingsBox.isFF
             text: "SET / RESET pins"
             focusPolicy: Qt.NoFocus
-            palette.windowText: "#c9d1d9"
+            palette.windowText: Theme.panelText
             onToggled: settingsBox.change("setReset", checked)
         }
         Binding { target: srCheck; property: "checked"; value: settingsBox.p.setReset === true }

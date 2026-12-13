@@ -2,9 +2,9 @@ import QtQuick
 
 /**
  * @file HoverCard.qml
- * @brief The hover info window: shown by the Sandbox after the mouse rests on a wire / junction or a
- *        complex part (Sandbox.qml hoverInfo). Sits next to the cursor, inside the canvas, and never
- *        takes mouse input.
+ * @brief The hover info window: shown by the Sandbox after the mouse rests on a complex part
+ *        (Sandbox.qml hoverInfo; wires and junctions get the Oscilloscope instead). Sits next to the
+ *        cursor, inside the canvas, and never takes mouse input.
  */
 Rectangle
 {
@@ -19,13 +19,16 @@ Rectangle
     /// All of it as one string (tests, accessibility).
     readonly property string text: info.title + "\n" + info.lines.join("\n")
 
-    visible: sandbox.hoverShown && sandbox.hoverTarget !== null
+    visible: sandbox.hoverShown && sandbox.hoverTarget !== null && sandbox.hoverTarget.kind === "part"
     z: 20
     width: Math.min(360, column.implicitWidth + 20)
     height: column.implicitHeight + 14
     radius: 4
-    color: "#2b2f38"
-    border.color: "#58a6ff"
+    color: Theme.plastic
+    border.color: Theme.metalEdge
+
+    PanelShadow { spread: 6 }
+    MoldedPlastic { bevel: 4 }
 
     // 16 px right / below the cursor, flipped / clamped so it stays inside the canvas
     x: Math.max(4, sandbox.hoverPos.x + 16 + width > parent.width - 14 ? sandbox.hoverPos.x - 16 - width
@@ -43,9 +46,9 @@ Rectangle
         Text
         {
             text: card.info.title
-            color: "white"
+            color: Theme.panelTextStrong
             font.bold: true
-            font.pixelSize: 13
+            font.pixelSize: Theme.fontTitle
         }
         Repeater
         {
@@ -54,8 +57,8 @@ Rectangle
             {
                 width: Math.min(implicitWidth, 340)
                 text: modelData
-                color: "#c9d1d9"
-                font.pixelSize: 12
+                color: Theme.panelText
+                font.pixelSize: Theme.fontBody
                 wrapMode: Text.Wrap
             }
         }

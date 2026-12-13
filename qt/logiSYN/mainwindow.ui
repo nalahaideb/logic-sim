@@ -24,18 +24,18 @@
      </rect>
     </property>
     <widget class="QWidget" name="home">
-     <widget class="QLabel" name="label">
+     <widget class="Nameplate" name="label">
       <property name="geometry">
        <rect>
-        <x>50</x>
-        <y>40</y>
-        <width>251</width>
-        <height>71</height>
+        <x>40</x>
+        <y>36</y>
+        <width>330</width>
+        <height>78</height>
        </rect>
       </property>
       <property name="font">
        <font>
-        <pointsize>42</pointsize>
+        <pointsize>30</pointsize>
        </font>
       </property>
       <property name="text">
@@ -53,28 +53,28 @@
       </property>
       <layout class="QVBoxLayout" name="verticalLayout">
        <item>
-        <widget class="GlassButton" name="sandbox_button">
+        <widget class="KeyButton" name="sandbox_button">
          <property name="text">
           <string>sandbox</string>
          </property>
         </widget>
        </item>
        <item>
-        <widget class="GlassButton" name="settings_button">
+        <widget class="KeyButton" name="settings_button">
          <property name="text">
           <string>settings</string>
          </property>
         </widget>
        </item>
        <item>
-        <widget class="GlassButton" name="info_button">
+        <widget class="KeyButton" name="info_button">
          <property name="text">
           <string>info</string>
          </property>
         </widget>
        </item>
        <item>
-        <widget class="GlassButton" name="quit_button">
+        <widget class="KeyButton" name="quit_button">
          <property name="text">
           <string>quit</string>
          </property>
@@ -107,9 +107,14 @@
  </widget>
  <customwidgets>
   <customwidget>
-   <class>GlassButton</class>
+   <class>KeyButton</class>
    <extends>QPushButton</extends>
-   <header>glassbutton.h</header>
+   <header>keybutton.h</header>
+  </customwidget>
+  <customwidget>
+   <class>Nameplate</class>
+   <extends>QLabel</extends>
+   <header>faceplate.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

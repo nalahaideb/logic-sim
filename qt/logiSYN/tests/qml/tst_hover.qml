@@ -2,8 +2,8 @@ import QtQuick
 import QtTest
 import "Helpers.js" as H
 
-// The hover info window: delay, what it shows for wires and complex parts, when it hides,
-// and that it stays off while a submitted circuit is evaluated.
+// The hover info windows: delay, the oscilloscope for wires, the card for complex parts, when they
+// hide, and that they stay off while a submitted circuit is evaluated.
 SandboxTestCase {
     name: "Hover"
     when: windowShown
@@ -14,16 +14,31 @@ SandboxTestCase {
         return c
     }
 
-    // rest the mouse (no button) on board point (x, y)
+    function scope() {
+        var s = findChild(sb.contentItem, "oscilloscope")
+        verify(s !== null, "oscilloscope exists")
+        return s
+    }
+
+    // Rest the mouse (no button) on a spot. It moves there, waits a frame and moves there again: in a
+    // fresh test window the first frame after the test's mouse moves drops the hover (the test's
+    // moves don't update where Qt thinks the real cursor is). The sidebar used to repaint all the
+    // time, which happened to put it back.
+    function rest(item, x, y) {
+        mouseMove(item, x - 3, y)
+        mouseMove(item, x, y)
+        wait(30)
+        mouseMove(item, x, y)
+    }
+
+    // rest the mouse on board point (x, y)
     function restOnBoard(x, y) {
         var v = sb.board.mapToItem(sb.viewportItem, x, y)
-        mouseMove(sb.viewportItem, v.x - 3, v.y)
-        mouseMove(sb.viewportItem, v.x, v.y)
+        rest(sb.viewportItem, v.x, v.y)
     }
 
     function restOnPart(g) {
-        mouseMove(g, g.width / 2 - 3, g.height / 2)
-        mouseMove(g, g.width / 2, g.height / 2)
+        rest(g, g.width / 2, g.height / 2)
     }
 
     // A -> AND.A wire with preview values from "C++"
@@ -97,10 +112,52 @@ SandboxTestCase {
         var c = wiredInput()
         var p = H.midOfSegment(sb.routeOf(c.w), 40, false)
         restOnBoard(p.x, p.y)
-        tryVerify(function() { return card().visible }, 3000, "wire hover shows the card")
-        verify(card().text.indexOf("Net a") === 0 && card().text.indexOf("Value: 1") > 0, card().text)
+        tryVerify(function() { return scope().visible }, 3000, "wire hover shows the oscilloscope")
+        verify(!card().visible, "not the part card")
+        compare(scope().text, "BITS = 1\nVAL  = 1\nTO   = AND\nFROM = A")
         var v = sb.board.mapToItem(sb.viewportItem, p.x, p.y)
-        verify(card().x > v.x && card().y > v.y, "card next to the cursor")
+        verify(scope().x > v.x && scope().y > v.y, "next to the cursor")
+        mouseMove(sb.viewportItem, 700, 600)         // empty canvas
+        tryVerify(function() { return !scope().visible }, 1000, "moving away hides it")
+    }
+
+    // what the oscilloscope says: width, value (decimal for a bus), where the net goes and comes from
+    function test_scopeInfo() {
+        var b = H.place(sb, "INPUT", 40, 100, { bits: 8 }), y = H.place(sb, "OUTPUT", 400, 100, { bits: 8 })
+        var w = H.wireFrom(sb, H.pin(b, 0), H.pin(y, 0))
+        var vals = {}
+        for (var k = 0; k < 8; ++k)
+            vals["a[" + k + "]"] = k === 7 ? "1" : "0"
+        sb.applySimState(vals, {}, "", "preview")
+        var info = sb.scopeInfo({ kind: "wire", ref: w })
+        compare(info.bits, 8)
+        compare(info.value, "128", "a bus value in decimal")
+        compare(JSON.stringify(info.to), '["Y0"]')
+        compare(JSON.stringify(info.from), '["A"]')
+        vals["a[3]"] = "?"
+        sb.applySimState(vals, {}, "", "preview")
+        compare(sb.scopeInfo({ kind: "wire", ref: w }).value, "?", "a bit not guaranteed: no number")
+
+        // one net into several parts, through a junction: each part named once
+        var x = H.place(sb, "INPUT", 40, 400), g1 = H.place(sb, "AND", 400, 300), g2 = H.place(sb, "AND", 400, 500)
+        var wx = H.wireFrom(sb, H.pin(x, 0), H.pin(g1, 0))
+        H.branch(sb, H.midOfSegment(sb.routeOf(wx), 20, true) || H.midOfSegment(sb.routeOf(wx), 20, false), H.pin(g2, 1))
+        compare(sb.junctions.length, 1)
+        info = sb.scopeInfo({ kind: "junction", ref: sb.junctions[0] })
+        compare(JSON.stringify(info.to), '["AND"]')
+        compare(JSON.stringify(info.from), '["B"]')
+        compare(info.value, "", "not simulated: no value")
+
+        var loose = H.wireFrom(sb, { x: 600, y: 700 }, { x: 700, y: 760 })
+        info = sb.scopeInfo({ kind: "wire", ref: loose })
+        verify(info.value === "" && info.to.length === 0 && info.from.length === 0, "loose wire: nothing")
+
+        // long lists end in "+n" so the screen keeps its width
+        var s = scope()
+        compare(s.fitNames(["AND", "OR"]), "AND OR")
+        compare(s.fitNames(["AND", "OR", "XOR", "NAND"]), "AND OR +2")
+        compare(s.fitNames(["half_adder", "full_adder", "OR"]), "half_adde +2", "a name too long is cut")
+        verify(s.fitNames(["AND", "OR", "XOR", "NAND"]).length <= s.valueColumns)
     }
 
     function test_simpleGateHasNoCard() {
