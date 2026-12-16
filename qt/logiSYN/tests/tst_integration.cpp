@@ -282,6 +282,47 @@ private slots:
         pump();
     }
 
+    //CLOCK -> T flip-flop (T = 1) in the sandbox: no preview value; in step mode the clock and Q change
+    //from step to step; in instant mode the run never goes idle ("running")
+    void clockDrivesFlipFlop()
+    {
+        call(main_, "clearAll");
+        pump();
+        const QVariantMap layout{
+            { "gates", QVariantList{ part("CLOCK", 40, 100, "", { { "halfPeriod", 2 } }), part("INPUT", 40, 300, "T"),
+                                     part("TFF", 300, 150), part("OUTPUT", 600, 60, "C"), part("OUTPUT", 600, 200, "Q") } },
+            { "junctions", QVariantList() },
+            { "wires", QVariantList{ wire(ref(0, "CLK"), ref(2, "CLK")), wire(ref(1, "Y"), ref(2, "T")),
+                                     wire(ref(0, "CLK"), ref(3, "A")), wire(ref(2, "Q"), ref(4, "A")) } } };
+        call(main_, "importLayout", { layout });
+        toggle(main_, "T");
+        pump();
+        QCOMPARE(level(main_, "C"), QString("?"));      //preview: a clock has no settled value
+
+        const QVariantMap nl = call(main_, "getNetlist").toMap();
+        QCOMPARE(nl["gates"].toList().size(), 2);       //the clock and the flip-flop
+        QMetaObject::invokeMethod(main_, "user_submit", Q_ARG(QVariant, nl["nets"]), Q_ARG(QVariant, nl["gates"]),
+                                  Q_ARG(QVariant, nl["inputs"]), Q_ARG(QVariant, nl["outputs"]), Q_ARG(QString, "step"));
+        pump();
+        QSet< QString > clock, q;
+        for (int i = 0; i < 12; ++i)
+        {
+            QMetaObject::invokeMethod(main_, "step_requested");
+            pump();
+            clock << level(main_, "C");
+            q << level(main_, "Q");
+        }
+        QVERIFY2(clock.contains("0") && clock.contains("1"), qPrintable(QStringList(clock.values()).join(",")));
+        QVERIFY2(q.contains("0") && q.contains("1"), qPrintable(QStringList(q.values()).join(",")));
+
+        QMetaObject::invokeMethod(main_, "user_submit", Q_ARG(QVariant, nl["nets"]), Q_ARG(QVariant, nl["gates"]),
+                                  Q_ARG(QVariant, nl["inputs"]), Q_ARG(QVariant, nl["outputs"]), Q_ARG(QString, "instant"));
+        pump();
+        QCOMPARE(main_->property("simStatus").toString(), QString("running"));
+        call(main_, "clearAll");
+        pump();
+    }
+
     //QML's live name hints and the C++ check on save must reject the same names
     void reservedNamesMatch()
     {

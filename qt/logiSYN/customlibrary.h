@@ -154,13 +154,13 @@ public:
 
     /**
      * @brief Canvas kind of a non-BuiltinGate part, lower case.
-     * @return @c "dff", @c "adder", ... for flip-flops, latches and complex components;
+     * @return @c "dff", @c "adder", @c "clock", ... for flip-flops, latches, clocks and complex components;
      *         an empty string for BuiltinGates, INPUT, OUTPUT and CUSTOM.
      */
     static std::string component_kind(const QString & kind);
 
     /**
-     * @brief Copies a gate entry's @c "params" (size, width, bits, op, falling) into @p s.
+     * @brief Copies a gate entry's @c "params" (size, width, bits, op, falling, halfPeriod) into @p s.
      *        Missing settings get the canvas defaults.
      */
     static void read_params(const QVariantMap & params, ComponentWrapper & s);

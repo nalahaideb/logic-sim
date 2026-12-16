@@ -140,7 +140,7 @@ private:
     std::vector< std::pair< std::string, std::string > > construct_outputs(const QVariant & outputs) const;
     /// BuiltinGate entries -> GateWrappers (other kinds are skipped). Call after the nets exist.
     std::vector< GateWrapper > wrap_gates(const QVariant & gates) const;
-    /// Flip-flop / latch / complex entries -> ComponentWrappers. Call after the nets exist.
+    /// Flip-flop / latch / clock / complex entries -> ComponentWrappers. Call after the nets exist.
     std::vector< ComponentWrapper > wrap_components(const QVariant & gates) const;
 
     /**

@@ -799,7 +799,7 @@ ApplicationWindow
     // pin order), title and size; params hold the per-part settings (bits, mux inputs, ...).
     // ------------------------------------------------------------------
     readonly property var simpleKinds: ["AND", "NAND", "OR", "NOR", "XOR", "XNOR", "NOT", "BUF"]
-    readonly property var complexKinds: ["ADDER", "MUX", "SHIFTER", "REGISTER", "DFF", "TFF", "JKFF", "SRFF", "LATCH", "SPLITTER", "MERGER"]
+    readonly property var complexKinds: ["ADDER", "MUX", "SHIFTER", "CLOCK", "REGISTER", "DFF", "TFF", "JKFF", "SRFF", "LATCH", "SPLITTER", "MERGER"]
     readonly property var shiftOps: ["SLL", "SRL", "SRA", "ROL", "ROR"]
     /// The gate group the sidebar shows (its selector dial): "simple", "complex" or "custom".
     property string paletteCategory: "simple"

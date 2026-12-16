@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 /**
  * @file SettingsBox.qml
- * @brief Top-left box for the selected part's settings (bits, mux inputs, shifter op, clock edge,
+ * @brief Top-left box for the selected part's settings (bits, mux inputs, shifter op, clock edge and speed,
  *        SET/RESET pins) and, in the editor, an INPUT / OUTPUT port name.
  */
 
@@ -150,6 +150,24 @@ Rectangle
                 onValueModified: settingsBox.change("size", value)
             }
             Binding { target: sizeSpin; property: "value"; value: settingsBox.p.size || 1 }
+        }
+
+        // clock: ticks between edges (as long HIGH as LOW)
+        RowLayout
+        {
+            visible: settingsBox.k === "CLOCK"
+            Text { text: "every"; color: Theme.panelText; Layout.preferredWidth: 50 }
+            SpinBox
+            {
+                id: halfSpin
+                objectName: "halfPeriodSpin"
+                from: 1; to: 100
+                editable: false
+                focusPolicy: Qt.NoFocus
+                onValueModified: settingsBox.change("halfPeriod", value)
+            }
+            Binding { target: halfSpin; property: "value"; value: settingsBox.p.halfPeriod || 10 }
+            Text { text: "ticks"; color: Theme.panelText }
         }
 
         // mux: data inputs and bits per input

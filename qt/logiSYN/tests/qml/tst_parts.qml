@@ -39,6 +39,8 @@ SandboxTestCase {
                 '["D0.0","D0.1","D1.0","D1.1","D2.0","D2.1","D3.0","D3.1","S0","S1"]')
         compare(JSON.stringify(sb.partSpec("JKFF", { setReset: true }).ins), '["J","K","CLK","SET","RESET"]')
         compare(JSON.stringify(sb.partSpec("ADDER", { size: 2 }).outs), '["S0","S1","COUT"]')
+        var clock = sb.partSpec("CLOCK", {})
+        compare(JSON.stringify([clock.ins, clock.outs]), '[[],["CLK"]]', "a clock: no inputs, CLK out")
         var big = sb.partSpec("ADDER", { size: 8 })
         verify(big.ins.length + big.outs.length <= sb.maxPins, "an 8-bit adder fits the pin pool")
     }
@@ -136,5 +138,15 @@ SandboxTestCase {
         var ff = H.place(sb, "DFF", 800, 600)
         sb.changeParam(ff, "setReset", true)
         verify(ff.inCount === 4 && sb.pinByLabel(ff, "RESET") !== null, "DFF set/reset pins")
+        var clk = H.place(sb, "CLOCK", 150, 100)
+        verify(sb.settingsPart === clk, "the clock has settings (its speed)")
+        compare(clk.spec.params.halfPeriod, 10, "default: switches every 10 ticks")
+        var spin = findChild(sb.contentItem, "halfPeriodSpin")
+        verify(spin !== null && spin.visible && spin.value === 10, "the settings box shows it")
+        sb.changeParam(clk, "halfPeriod", 4)
+        verify(clk.spec.params.halfPeriod === 4 && spin.value === 4, "speed change applies")
+        var info = sb.hoverInfo({ kind: "part", ref: clk })
+        verify(info.title === "CLOCK" && info.lines[0].indexOf("every 4 ticks") > 0, "hover card: " + info.lines[0])
+        verify(info.lines.some(function(l) { return l.indexOf("Out: CLK=") === 0 }), "and its output value")
     }
 }

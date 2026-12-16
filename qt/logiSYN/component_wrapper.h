@@ -6,6 +6,7 @@
 #ifndef COMPONENT_WRAPPER_H
 #define COMPONENT_WRAPPER_H
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 #include "FlipFlop.h"
@@ -28,6 +29,7 @@
  * | @c mux              | D0[..], ..., S0..Sk-1                    | Y0..Yb-1             | Mux.h       |
  * | @c shifter          | D0..Dn-1, S0..Sk-1                       | Y0..Yn-1             | Shifter.h   |
  * | @c register         | D0..Dn-1, CLK, EN, RESET, OE             | Q0..Qn-1             | Register.h  |
+ * | @c clock            | (none)                                   | CLK                  | Clock.h     |
  */
 struct ComponentWrapper
 {
@@ -41,6 +43,7 @@ struct ComponentWrapper
     std::size_t bit_width = 1;   ///< Mux bits per data input.
     std::string op = "sll";      ///< Shifter: @c "sll", @c "srl", @c "sra", @c "rol", @c "ror".
     bool falling = false;        ///< Flip-flops / register: load on the falling clock edge.
+    std::uint64_t half_period = 10;   ///< Clock: ticks HIGH, then as many LOW (starts LOW).
 };
 
 /**

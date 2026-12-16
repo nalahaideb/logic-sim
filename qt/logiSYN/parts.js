@@ -14,6 +14,7 @@ function defaultParams(kind)
     case "MUX":      return { width: 2, bits: 1 }
     case "SHIFTER":  return { op: "SLL", size: 4 }
     case "REGISTER": return { size: 4, falling: false }
+    case "CLOCK":    return { halfPeriod: 10 }
     case "CUSTOM":   return { name: "" }
     case "INPUT": case "OUTPUT":
         return { bits: 1 }
@@ -157,6 +158,11 @@ function partSpec(kind, params, library)
         outWidths = [p.bits]
         title = "MERGE " + p.bits
         break
+    case "CLOCK":       // {} -> {CLK}: a square wave, halfPeriod ticks LOW, then HIGH, ... (Clock.h)
+        ins = []
+        outs = ["CLK"]
+        title = "CLOCK"
+        break
     case "LATCH":       // {D, EN} -> {Q, QN}
         ins = ["D", "EN"]
         outs = ["Q", "Q̅"]
@@ -171,6 +177,10 @@ function partSpec(kind, params, library)
     var longest = function(a) { var m = 0; for (var j = 0; j < a.length; ++j) m = Math.max(m, a[j].length); return m }
     var height = Math.max(70, pitch * (Math.max(ins.length, outs.length) + 1))
     var width = Math.max(120, 24 + 7 * longest(ins) + 7 * longest(outs) + 8 * title.length + 40)
+    // pins on one side only (a clock): the title is still centered, so keep the label column's room
+    // on the empty side too
+    if (ins.length === 0 || outs.length === 0)
+        width = Math.max(width, 2 * (30 + 7 * Math.max(longest(ins), longest(outs))) + 8 * title.length)
     return { ins: ins, outs: outs, title: title, box: true,
              inWidths: inWidths || ins.map(function() { return 1 }),
              outWidths: outWidths || outs.map(function() { return 1 }),
@@ -207,6 +217,8 @@ function describe(kind, params, library)
     case "JKFF":     return "JK flip-flop on the " + edge + ": J sets, K resets, both toggle" + setReset
     case "SRFF":     return "SR flip-flop on the " + edge + ": S sets, R resets" + setReset
     case "LATCH":    return "D latch: Q follows D while EN = 1, holds otherwise"
+    case "CLOCK":    return "Clock: a square wave on CLK, starting low and switching every " + p.halfPeriod
+                            + (p.halfPeriod === 1 ? " tick" : " ticks") + "; never settles, so step mode shows it tick"
     case "SPLITTER": return p.bits + "-bit bus D \u2194 single bits D0 (least significant) \u2026 D" + (p.bits - 1)
                             + "; works both ways (split or join)"
     case "MERGER":   return "single bits D0 (least significant) \u2026 D" + (p.bits - 1) + " \u2192 " + p.bits
