@@ -50,7 +50,8 @@ private:
 /**
  * @class Nameplate
  * @brief A QLabel drawn as a manufacturer's badge screwed onto the faceplate: a dark plastic plate with
- *        a screw at each end and the text inlaid in silver. Promote the logo QLabel to it in Designer.
+ *        a screw at each end and the text inlaid in silver, as typed (not forced to capitals). Promote the
+ *        logo QLabel to it in Designer.
  */
 class Nameplate : public QLabel
 {
