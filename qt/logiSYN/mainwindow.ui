@@ -29,7 +29,7 @@
        <rect>
         <x>40</x>
         <y>36</y>
-        <width>330</width>
+        <width>440</width>
         <height>78</height>
        </rect>
       </property>
@@ -39,7 +39,7 @@
        </font>
       </property>
       <property name="text">
-       <string>LOGI-SYN</string>
+       <string>LOGI-SYN v0.1</string>
       </property>
      </widget>
      <widget class="QWidget" name="layoutWidget">
@@ -86,22 +86,6 @@
     <widget class="QWidget" name="info"/>
     <widget class="QWidget" name="settings"/>
    </widget>
-  </widget>
-  <widget class="QMenuBar" name="menubar">
-   <property name="geometry">
-    <rect>
-     <x>0</x>
-     <y>0</y>
-     <width>800</width>
-     <height>23</height>
-    </rect>
-   </property>
-   <widget class="QMenu" name="menuLOGI_SYN_v0_1">
-    <property name="title">
-     <string>LOGI-SYN v0.1</string>
-    </property>
-   </widget>
-   <addaction name="menuLOGI_SYN_v0_1"/>
   </widget>
   <widget class="QStatusBar" name="statusbar"/>
  </widget>

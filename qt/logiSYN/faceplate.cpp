@@ -111,7 +111,9 @@ void EngravedLabel::paintEvent(QPaintEvent *)
 
 QFont Nameplate::lettering() const
 {
-    return capitals(font(), 112);
+    QFont f = capitals(font(), 112);
+    f.setCapitalization(QFont::MixedCase);     // as typed: "LOGI-SYN v0.1" keeps its small v
+    return f;
 }
 
 QSize Nameplate::sizeHint() const
