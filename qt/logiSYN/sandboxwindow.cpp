@@ -488,7 +488,8 @@ std::optional< BuiltinGate::Type > SandboxWindow::get_type(const QString & kind)
     return BuiltinGate::typeFromName(kind.toLower().toStdString());
 }
 
-//custom circuits: each CUSTOM entry becomes Simulator::instantiate of its core Module.
+//custom circuits: each CUSTOM entry becomes one TruthTableGate when the circuit has a table
+//(combinational, at most 16 input bits), else Simulator::instantiate of its core Module.
 //Ports are bound by name ("pins"), unwired ones are nullptr (unconnected).
 void SandboxWindow::add_custom_parts(const QVariant & gates)
 {
@@ -502,13 +503,16 @@ void SandboxWindow::add_custom_parts(const QVariant & gates)
         const QVariantMap pins = m["pins"].toMap();
         try
         {
-            const auto module = library_.module(name);
             std::vector< Net * > ins, outs;
             for (const QString & port : library_.input_ports(name))
                 ins.push_back(sim.find_net(pins.value(port).toString().toStdString()));
             for (const QString & port : library_.output_ports(name))
                 outs.push_back(sim.find_net(pins.value(port).toString().toStdString()));
-            sim.add_instance(*module, ins, outs, name.toStdString() + std::to_string(k++));
+            const std::string instance = name.toStdString() + std::to_string(k++);
+            if (const auto table = library_.table(name))
+                sim.add_table_part(table, ins, outs, instance);
+            else
+                sim.add_instance(*library_.module(name), ins, outs, instance);
         }
         catch (const std::exception & e)
         {

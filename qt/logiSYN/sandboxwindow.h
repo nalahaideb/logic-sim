@@ -127,9 +127,10 @@ private:
     /// Shows a timed notice in a window (its @c showMessage); does nothing if @p w is null.
     void show_message(QQuickWindow * w, const QString & text);
     /**
-     * @brief Adds each @c CUSTOM gate entry of a submitted netlist to the simulator through
-     *        Simulator::instantiate of its core Module. Ports are bound by name; unwired ports
-     *        are unconnected. Errors are logged and that part is skipped.
+     * @brief Adds each @c CUSTOM gate entry of a submitted netlist to the simulator: one
+     *        TruthTableGate when the circuit has a CustomLibrary::table(), else Simulator::instantiate
+     *        of its core Module. Ports are bound by name; unwired ports are unconnected. Errors are
+     *        logged and that part is skipped.
      */
     void add_custom_parts(const QVariant & gates);
 

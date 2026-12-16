@@ -17,6 +17,7 @@
 #include "gatewrapper.h"
 #include "input_wrapper.h"
 #include "component_wrapper.h"
+#include "truthtable.h"
 
 /**
  * @class SimWrapper
@@ -48,6 +49,15 @@ public:
      */
     void add_instance(const Module & module, const std::vector< Net * > & inputs,
                       const std::vector< Net * > & outputs, const std::string & name);
+    /**
+     * @brief Adds a custom circuit as one TruthTableGate.
+     * @param table   The circuit's table (CustomLibrary::table()), shared with its other copies.
+     * @param inputs  One net per input port, in the Module's port order; nullptr = unconnected.
+     * @param outputs One net per output port, likewise.
+     * @param name    Gate name.
+     */
+    void add_table_part(std::shared_ptr< const TruthTable > table, const std::vector< Net * > & inputs,
+                        const std::vector< Net * > & outputs, const std::string & name);
     /**
      * @brief Registers OUTPUT items as (label, net name) pairs. They are probes on a net,
      *        read by output_values(), not simulator gates.
