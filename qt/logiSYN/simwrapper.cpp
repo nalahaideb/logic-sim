@@ -139,6 +139,19 @@ void SimWrapper::add_instance(const Module & module, const std::vector< Net * > 
     }
 }
 
+void SimWrapper::add_table_part(std::shared_ptr< const TruthTable > table, const std::vector< Net * > & inputs,
+                                const std::vector< Net * > & outputs, const std::string & name)
+{
+    try
+    {
+        sim_->emplace< TruthTableGate >(std::move(table), inputs, outputs, name);
+    }
+    catch (const std::exception & e)
+    {
+        qWarning() << "[SimWrapper::add_table_part]:" << QString::fromStdString(name) << e.what();
+    }
+}
+
 void SimWrapper::add_outputs(const std::vector< std::pair< std::string, std::string > > & outputs)
 {
     for (const auto & [label, net_name] : outputs)

@@ -28,6 +28,10 @@ namespace
 {
     /// Deepest nesting of custom circuits that module() / flatten() follow before giving up.
     const int max_depth = 32;
+
+    /// Parts that keep a circuit from becoming a truth table: they hold state (flip-flops,
+    /// latch, register), so the same inputs can give different outputs, or run on their own (clock).
+    const QStringList not_tabled = { "DFF", "TFF", "JKFF", "SRFF", "LATCH", "REGISTER", "CLOCK" };
 }
 
 const QStringList & CustomLibrary::reserved_names()
@@ -65,6 +69,7 @@ void CustomLibrary::load_all()
 {
     defs_.clear();
     modules_.clear();
+    tables_.clear();
     QDir dir(circuits_dir());
     if (!dir.exists())
         return;
@@ -202,6 +207,7 @@ QString CustomLibrary::save(const QVariantMap & def_in, const QString & editing)
 
     defs_.insert(name, def);
     modules_.clear();       //nested modules may have changed
+    tables_.clear();
     return QString();
 }
 
@@ -217,6 +223,7 @@ QString CustomLibrary::remove(const QString & name)
         return "Cannot delete " + f.fileName();
     defs_.remove(name);
     modules_.clear();
+    tables_.clear();
     return QString();
 }
 
@@ -451,6 +458,53 @@ std::shared_ptr< const Module > CustomLibrary::build_module(const QString & name
     stack.removeLast();
     modules_.insert(name, m);
     return m;
+}
+
+//===========================================================================
+// truth tables (submit)
+//===========================================================================
+bool CustomLibrary::tabled_parts_only(const QVariantMap & def, int depth) const
+{
+    if (depth > max_depth)
+        return false;
+    for (const QVariant & v : def.value("netlist").toMap().value("gates").toList())
+    {
+        const QVariantMap g = v.toMap();
+        const QString type = g.value("type").toString();
+        if (not_tabled.contains(type))
+            return false;
+        if (type == "CUSTOM")
+        {
+            const QString sub = g.value("params").toMap().value("name").toString();
+            if (!defs_.contains(sub) || !tabled_parts_only(defs_.value(sub), depth + 1))
+                return false;
+        }
+    }
+    return true;
+}
+
+std::shared_ptr< const TruthTable > CustomLibrary::table(const QString & name) const
+{
+    const auto it = tables_.constFind(name);
+    if (it != tables_.cend())
+        return it.value();
+
+    std::shared_ptr< const TruthTable > t;
+    if (defs_.contains(name) && tabled_parts_only(defs_.value(name), 0)
+            && static_cast< std::size_t >(input_ports(name).size()) <= kMaxTableInputs)
+    {
+        try
+        {
+            //from the expanded circuit: exactly what the simulator would otherwise run
+            t = builder_.build(*module(name));
+        }
+        catch (const std::exception & e)
+        {
+            qWarning() << "[CustomLibrary::table]:" << name << e.what();
+        }
+    }
+    tables_.insert(name, t);     //nullptr too: the next submit does not try again
+    return t;
 }
 
 //===========================================================================

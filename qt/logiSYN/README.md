@@ -81,3 +81,12 @@ chmod +x logiSYN-v0.3.0-x86_64.AppImage
 2. In portable builds (`-DLOGISYN_PORTABLE=ON`, which the `release` preset and the AppImage use):
    `circuits/` next to the `.AppImage`, or next to the executable
 3. `-DLOGISYN_CIRCUITS_DIR=...` at configure time (default: `qt/logiSYN/circuits`)
+
+## How custom circuits are simulated
+
+On submit, a custom circuit with no flip-flops, latches, registers, clocks or loops, and at most
+16 input bits, runs as one gate (`TruthTableGate`). That gate looks its outputs up in a table of
+every input combination and changes them after the circuit's longest gate chain. The table is
+built on the first submit that uses the circuit, by a `QThreadPool` of 4 workers, one quarter of
+the rows each (`truthtable.h`), and shared by every copy until the circuit is edited. Other
+custom circuits are expanded into their gates.

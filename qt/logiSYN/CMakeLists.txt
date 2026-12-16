@@ -100,6 +100,7 @@ qt_add_qml_module(logisyn_sandbox
         gatewrapper.h gatewrapper.cpp
         lazyevaluator.h lazyevaluator.cpp
         customlibrary.h customlibrary.cpp
+        truthtable.h truthtable.cpp     # custom circuits as lookup tables (QThreadPool build)
         input_wrapper.h
         component_wrapper.h
 )

@@ -14,6 +14,7 @@ endfunction()
 # C++: simulator wrapper vs preview evaluator, custom circuit library
 logisyn_add_test(tst_components tst_components.cpp)
 logisyn_add_test(tst_customlibrary tst_customlibrary.cpp)
+logisyn_add_test(tst_truthtable tst_truthtable.cpp)
 
 # C++: the real SandboxWindow + MainWindow driving both Sandbox.qml windows
 logisyn_add_test(tst_integration tst_integration.cpp

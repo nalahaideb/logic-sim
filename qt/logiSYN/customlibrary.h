@@ -17,6 +17,7 @@
 #include "Module.h"
 #include "lazyevaluator.h"
 #include "component_wrapper.h"
+#include "truthtable.h"
 
 /**
  * @class CustomLibrary
@@ -37,8 +38,9 @@
  * Pins are bound by port @e name, so changing the inner circuit's ports later never breaks
  * the outer one: new ports are unconnected, removed ones are dropped.
  *
- * - Simulation (submit): module() turns a circuit into a core Module, and
- *   Simulator::instantiate flattens it.
+ * - Simulation (submit): a combinational circuit with at most kMaxTableInputs input bits
+ *   becomes one TruthTableGate, looking its outputs up in table(). Any other circuit is
+ *   module() flattened by Simulator::instantiate.
  * - Preview: flatten() expands a custom part into LazyGates the same way
  *   (each output port through a @c buf, like the Module).
  */
@@ -127,6 +129,16 @@ public:
     std::shared_ptr< const Module > module(const QString & name) const;
 
     /**
+     * @brief The circuit's truth table, built on first use (TableBuilder, kTableThreads threads)
+     *        and cached until the library changes.
+     *
+     * @return nullptr when the circuit can't be a table, and stays expanded: it has more than
+     *         kMaxTableInputs input bits, a loop, or a part on the rejected list (flip-flops,
+     *         latch, register, clock), here or in a circuit nested in it, or is unknown.
+     */
+    std::shared_ptr< const TruthTable > table(const QString & name) const;
+
+    /**
      * @brief Port names of a circuit, in pin order (top to bottom in the editor), one per bit:
      *        a 4-bit port @c A is <tt>A[0]</tt> (least significant) .. <tt>A[3]</tt>, a 1-bit port just @c A.
      *        These are the keys of a custom part's @c pins and the Module's port order.
@@ -202,6 +214,13 @@ private:
     std::shared_ptr< const Module > build_module(const QString & name, QStringList & stack) const;
 
     /**
+     * @brief True if neither @p def nor any circuit nested in it has a part on the rejected list
+     *        (parts that hold state or run on their own), and every nested circuit exists.
+     * @param depth Nesting level, to stop runaway recursion.
+     */
+    bool tabled_parts_only(const QVariantMap & def, int depth) const;
+
+    /**
      * @brief flatten() worker for one level of nesting.
      * @param def    The circuit being expanded.
      * @param pins   Its port bindings (port name -> net name, as the outer level calls it).
@@ -218,6 +237,8 @@ private:
 
     QMap< QString, QVariantMap > defs_;      //keyed by circuit name
     mutable QMap< QString, std::shared_ptr< const Module > > modules_;
+    mutable QMap< QString, std::shared_ptr< const TruthTable > > tables_;   //nullptr = no table
+    mutable TableBuilder builder_;
 };
 
 #endif // CUSTOMLIBRARY_H
