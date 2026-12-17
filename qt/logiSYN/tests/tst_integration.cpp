@@ -323,6 +323,34 @@ private slots:
         pump();
     }
 
+    //an 8-bit INPUT into a DISPLAY: submit builds the core 8-segment display (nothing skipped), and the
+    //display lights B, C and DP for 0b10000110 ("1.")
+    void displaySimulates()
+    {
+        call(main_, "clearAll");
+        pump();
+        QVariantMap in = part("INPUT", 40, 100, "X", { { "bits", 8 } });
+        in["value"] = 0b10000110;
+        const QVariantMap layout{
+            { "gates", QVariantList{ in, part("DISPLAY", 300, 100) } },
+            { "junctions", QVariantList() },
+            { "wires", QVariantList{ wire(ref(0, "Y"), ref(1, "SEG")) } } };
+        call(main_, "importLayout", { layout });
+        pump();
+
+        QTest::failOnWarning(QRegularExpression("wrap_components|add_components"));    //the display must not be skipped
+        const QVariantMap nl = call(main_, "getNetlist").toMap();
+        QMetaObject::invokeMethod(main_, "user_submit", Q_ARG(QVariant, nl["nets"]), Q_ARG(QVariant, nl["gates"]),
+                                  Q_ARG(QVariant, nl["inputs"]), Q_ARG(QVariant, nl["outputs"]), Q_ARG(QString, "instant"));
+        pump();
+        QCOMPARE(main_->property("simStatus").toString(), QString("idle"));
+        QObject * digit = parts(main_).at(1)->findChild< QObject * >("digitSymbol");
+        QVERIFY(digit);
+        QCOMPARE(plain(digit->property("values")).toStringList(), QStringList({ "0", "1", "1", "0", "0", "0", "0", "1" }));
+        call(main_, "clearAll");
+        pump();
+    }
+
     //QML's live name hints and the C++ check on save must reject the same names
     void reservedNamesMatch()
     {

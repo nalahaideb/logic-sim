@@ -5,7 +5,7 @@ import QtQuick
  * @brief One placed part (or palette icon): its state, mouse handling and pins.
  *        Pins come from sandbox.partSpec(kind, params), in the core's pin order.
  *        What it looks like is drawn by swappable components picked in Theme.qml: the symbol
- *        (GateSymbol / BoxSymbol / SwitchPanel / LampPanel) and the selection indicator (SelectionRing).
+ *        (GateSymbol / BoxSymbol / SwitchPanel / LampPanel / DigitSymbol) and the selection indicator (SelectionRing).
  */
 
 Item
@@ -74,6 +74,7 @@ Item
         id: symbol
         anchors.fill: parent
         readonly property url drawable: g.kind === "INPUT" ? Theme.inputSymbol : g.kind === "OUTPUT" ? Theme.outputSymbol
+                                      : g.kind === "DISPLAY" ? Theme.displaySymbol
                                       : g.isBox ? Theme.boxSymbol : Theme.gateSymbol
         onDrawableChanged: setSource(drawable, { part: g })
         Component.onCompleted: setSource(drawable, { part: g })

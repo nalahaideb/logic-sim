@@ -160,6 +160,7 @@ QtObject
     readonly property url boxSymbol: Qt.resolvedUrl("BoxSymbol.qml")           // adder, mux, flip-flops, custom...
     readonly property url inputSymbol: Qt.resolvedUrl("SwitchPanel.qml")       // INPUT
     readonly property url outputSymbol: Qt.resolvedUrl("LampPanel.qml")        // OUTPUT
+    readonly property url displaySymbol: Qt.resolvedUrl("DigitSymbol.qml")     // DISPLAY (8-segment)
     readonly property url terminalSymbol: Qt.resolvedUrl("TerminalSymbol.qml") // the old INPUT / OUTPUT box: point
                                                                                // inputSymbol / outputSymbol here
     readonly property url partSelection: Qt.resolvedUrl("SelectionRing.qml")   // selected part

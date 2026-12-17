@@ -2,8 +2,9 @@ import QtQuick
 import QtTest
 import "Helpers.js" as H
 
-// The hover info windows: delay, the oscilloscope for wires, the card for complex parts, when they
-// hide, and that they stay off while a submitted circuit is evaluated.
+// Hover: the docked oscilloscope for wires (lit at once, only for fully connected ones), the card for
+// complex parts (after a delay), when they go dark / hide, and that they stay off while a submitted
+// circuit is evaluated.
 SandboxTestCase {
     name: "Hover"
     when: windowShown
@@ -110,15 +111,34 @@ SandboxTestCase {
 
     function test_wireHover() {
         var c = wiredInput()
+        verify(scope().visible, "docked: always on screen")
+        compare(scope().text, "", "dark until it reads a wire")
+        compare(scope().x, 18, "bottom left")
+        compare(scope().y + scope().height, scope().parent.height - 18, "bottom left")
+        var w = scope().width, h = scope().height
         var p = H.midOfSegment(sb.routeOf(c.w), 40, false)
         restOnBoard(p.x, p.y)
-        tryVerify(function() { return scope().visible }, 3000, "wire hover shows the oscilloscope")
+        tryVerify(function() { return scope().text !== "" }, 500, "lights at once, no delay")
         verify(!card().visible, "not the part card")
         compare(scope().text, "BITS = 1\nVAL  = 1\nTO   = AND\nFROM = A")
-        var v = sb.board.mapToItem(sb.viewportItem, p.x, p.y)
-        verify(scope().x > v.x && scope().y > v.y, "next to the cursor")
+        verify(scope().width === w && scope().height === h, "same size lit or dark")
         mouseMove(sb.viewportItem, 700, 600)         // empty canvas
-        tryVerify(function() { return !scope().visible }, 1000, "moving away hides it")
+        tryCompare(scope(), "text", "", 1000, "moving away: dark again")
+    }
+
+    // a wire that isn't fully connected, and any wire during a submitted simulation: dark
+    function test_scopeStaysDark() {
+        var loose = H.wireFrom(sb, { x: 200, y: 500 }, { x: 260, y: 560 })
+        var p = H.midOfSegment(sb.routeOf(loose), 20, false) || H.midOfSegment(sb.routeOf(loose), 20, true)
+        restOnBoard(p.x, p.y)
+        wait(200)
+        compare(scope().text, "", "not fully connected")
+        var c = wiredInput()
+        sb.applySimState({ a: "1" }, {}, 5, "idle")    // a submitted circuit (instant mode) is active
+        var q = H.midOfSegment(sb.routeOf(c.w), 40, false)
+        restOnBoard(q.x, q.y)
+        wait(200)
+        compare(scope().text, "", "dark during a simulation")
     }
 
     // what the oscilloscope says: width, value (decimal for a bus), where the net goes and comes from

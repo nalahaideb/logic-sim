@@ -116,9 +116,9 @@ ApplicationWindow
     property real panLastY: 0
 
     readonly property int gridSize: 10    // gates snap to this grid when dropped / moved
-    readonly property int hoverDelay: 1500  // ms the mouse rests on a wire / part before its info window shows
+    readonly property int hoverDelay: 1500  // ms the mouse rests on a complex part before its hover card shows
 
-    // hover info window (HoverCard.qml / Oscilloscope.qml): what the mouse rests on, where, and whether it is showing
+    // hover card (HoverCard.qml) / wire inspector (Oscilloscope.qml): what the mouse is on, where, and whether it is shown
     property var hoverTarget: null      // { kind: "wire" | "junction" | "part", ref } or null
     property point hoverPos             // viewport pixels
     property bool hoverShown: false
@@ -1890,14 +1890,16 @@ ApplicationWindow
 
     /**
      * @brief Tiles of one gate group (the sidebar's selector dial).
-     * @param id @c "simple" (with INPUT / OUTPUT), @c "complex" or @c "custom".
+     * @param id @c "simple" (with INPUT / OUTPUT), @c "complex" (with DISPLAY outside the editor) or @c "custom".
      * @return <tt>[{ kind, params, label }]</tt>. In the editor, Custom leaves out the circuit being
      *         edited and anything containing it (no loops).
      */
     function sectionTiles(id)
     {
-        // the I/O parts are listed with the simple gates
-        var kinds = id === "simple" ? simpleKinds.concat(["INPUT", "OUTPUT"]) : id === "complex" ? complexKinds : []
+        // the I/O parts are listed with the simple gates. No DISPLAY in the editor: a display inside a
+        // custom circuit couldn't be seen, and custom circuits can't hold one (CustomLibrary::module)
+        var kinds = id === "simple" ? simpleKinds.concat(["INPUT", "OUTPUT"])
+                  : id === "complex" ? complexKinds.concat(editorMode ? [] : ["DISPLAY"]) : []
         var out = []
         for (var i = 0; i < kinds.length; ++i)
             out.push({ kind: kinds[i], params: defaultParams(kinds[i]), label: kinds[i] })
@@ -1944,7 +1946,8 @@ ApplicationWindow
     readonly property var reservedNames: [
         "and", "nand", "or", "nor", "xor", "xnor", "not", "buf", "bufif0", "bufif1", "notif0", "notif1",
         "pullup", "pulldown", "adder", "mux", "shifter", "register", "dff", "tff", "jkff", "srff", "latch",
-        "sll", "srl", "sra", "rol", "ror", "input", "output", "custom", "clock", "module", "splitter", "merger"
+        "sll", "srl", "sra", "rol", "ror", "input", "output", "custom", "clock", "module", "splitter", "merger",
+        "display"
     ]
 
     /**
@@ -2209,9 +2212,9 @@ ApplicationWindow
     }
 
     // ------------------------------------------------------------------
-    // Hover info window. The mouse resting hoverDelay ms on a wire / junction or a complex part
-    // shows Oscilloscope.qml (wire / junction) or HoverCard.qml (part); never while a submitted circuit
-    // is evaluated (instant / step).
+    // Hover. The mouse on a fully connected wire / junction lights the docked wire inspector
+    // (Oscilloscope.qml) at once; resting hoverDelay ms on a complex part shows HoverCard.qml. Neither
+    // while a submitted circuit is evaluated (instant / step).
     // ------------------------------------------------------------------
 
     /// Only complex parts get a hover window (boxes: flip-flops, latch, adder, ..., custom circuits).
@@ -2260,8 +2263,9 @@ ApplicationWindow
     }
 
     /**
-     * @brief Points the hover at @p target (null = nothing). A new target hides the window and restarts
-     *        the hoverDelay timer; the same target keeps it, and a shown window stays where it opened.
+     * @brief Points the hover at @p target (null = nothing). A wire / junction is shown at once if it has
+     *        a value (certain or unknown), else nothing is. A part: a new target hides the card and restarts
+     *        the hoverDelay timer; the same target keeps it, and a shown card stays where it opened.
      * @param pos Mouse position in viewport pixels.
      */
     function setHover(target, pos)
@@ -2269,6 +2273,20 @@ ApplicationWindow
         if (!target || evaluating || activeWire || dragJunction || panning)
         {
             hideHover()
+            return
+        }
+        if (target.kind !== "part")
+        {
+            if (hoverShown && hoverTarget && hoverTarget.ref === target.ref)
+                return                          // already reading this one
+            if (scopeInfo(target).value === "")
+            {
+                hideHover()                     // not fully connected: the inspector stays dark
+                return
+            }
+            hoverTimer.stop()
+            hoverTarget = target
+            hoverShown = true
             return
         }
         if (!hoverTarget || hoverTarget.ref !== target.ref)
