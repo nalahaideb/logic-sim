@@ -23,6 +23,27 @@ SandboxTestCase {
         compare(sb.getGates().length, kinds.length - 2, "getGates has every part except the splitter and merger (not simulator parts)")
     }
 
+    // the 8-segment display: one 8-bit pin, least significant first: bit 0 = A ... bit 6 = G, bit 7 = DP
+    function test_display() {
+        verify(sb.sectionTiles("complex").some(function(t) { return t.kind === "DISPLAY" }), "in the complex section")
+        var b = H.place(sb, "INPUT", 40, 100, { bits: 8 }), d = H.place(sb, "DISPLAY", 400, 100)
+        compare(d.spec.inWidths[0], 8)
+        H.wireFrom(sb, H.pin(b, 0), H.pin(d, 0))
+        var e = sb.getGates().filter(function(g) { return g.type === "DISPLAY" })[0]
+        verify(e.inputs.length === 8 && e.outputs.length === 0, "8 bit nets in, nothing out")
+        var vals = {}
+        for (var k = 0; k < 8; ++k)
+            vals["a[" + k + "]"] = (k === 1 || k === 2 || k === 7) ? "1" : "0"     // "1." : B, C and DP
+        vals["a[3]"] = "?"
+        sb.applySimState(vals, {}, "", "preview")
+        var sym = findChild(d, "digitSymbol")
+        verify(sym !== null)
+        compare(JSON.stringify(sym.values), '["0","1","1","?","0","0","0","1"]')
+        verify(Qt.colorEqual(sym.colorOf(1), sym.colorOf(7)) && !Qt.colorEqual(sym.colorOf(0), sym.colorOf(1)), "lit / dark")
+        verify(!Qt.colorEqual(sym.colorOf(3), sym.colorOf(0)) && !Qt.colorEqual(sym.colorOf(3), sym.colorOf(1)),
+               "unknown: a color of its own")
+    }
+
     function test_netlistEntries() {
         H.place(sb, "ADDER", 100, 100)
         H.place(sb, "MUX", 400, 100)

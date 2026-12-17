@@ -2,17 +2,18 @@ import QtQuick
 
 /**
  * @file Oscilloscope.qml
- * @brief The wire inspector: an oscilloscope-style instrument shown by the Sandbox after the mouse rests
- *        on a wire or junction (complex parts get the HoverCard instead). Its green screen shows, in
- *        segment-display characters (SegmentDisplay.qml), the net's width, value, and the parts it goes
- *        to and comes from (Sandbox.qml scopeInfo):
+ * @brief The wire inspector: an oscilloscope-style instrument docked in the canvas's bottom-left corner.
+ *        Its screen stays dark until the mouse is on a fully connected wire or junction (one with a
+ *        value, certain or unknown), then shows, in segment-display characters (SegmentDisplay.qml), the
+ *        net's width, value, and the parts it goes to and comes from (Sandbox.qml scopeInfo):
  *
  *            BITS = 8
  *            VAL  = 128
  *            TO   = AND
  *            FROM = OR
  *
- * Sits next to the cursor, inside the canvas, like the HoverCard, and never takes mouse input.
+ * It goes dark again when the mouse leaves the wire, and stays dark while a submitted circuit is
+ * evaluated. It never takes mouse input.
  */
 Rectangle
 {
@@ -28,7 +29,9 @@ Rectangle
     property real margin: 12             // screen edge to the characters
     readonly property real bezel: rim + slope
 
-    readonly property var info: visible ? sandbox.scopeInfo(sandbox.hoverTarget) : null
+    /// The wire / junction being read, or null (dark screen).
+    readonly property var info: sandbox.hoverShown && sandbox.hoverTarget !== null && sandbox.hoverTarget.kind !== "part"
+                                ? sandbox.scopeInfo(sandbox.hoverTarget) : null
 
     /// Part names that fit in the value field, then "+n" for how many more there are.
     function fitNames(names)
@@ -57,7 +60,6 @@ Rectangle
           + "TO   = " + field(fitNames(info.to)) + "\n"
           + "FROM = " + field(fitNames(info.from))
 
-    visible: sandbox.hoverShown && sandbox.hoverTarget !== null && sandbox.hoverTarget.kind !== "part"
     z: 20
     width: screen.width + 2 * bezel
     height: screen.height + 2 * bezel
@@ -65,11 +67,11 @@ Rectangle
     color: Theme.plastic
     border.color: Theme.metalEdge
 
-    // 16 px right / below the cursor, flipped / clamped so it stays inside the canvas
-    x: Math.max(4, sandbox.hoverPos.x + 16 + width > parent.width - 14 ? sandbox.hoverPos.x - 16 - width
-                                                                        : sandbox.hoverPos.x + 16)
-    y: Math.max(4, sandbox.hoverPos.y + 16 + height > parent.height - 14 ? sandbox.hoverPos.y - 16 - height
-                                                                          : sandbox.hoverPos.y + 16)
+    // bottom left, as far from the edges as the zoom bar (bottom right)
+    anchors.left: parent.left
+    anchors.bottom: parent.bottom
+    anchors.leftMargin: 18
+    anchors.bottomMargin: 18
 
     PanelShadow { spread: 6 }
     MoldedPlastic { bevel: 4 }
@@ -130,8 +132,9 @@ Rectangle
         id: screen
         x: scope.bezel
         y: scope.bezel
-        width: readout.implicitWidth + 2 * scope.margin
-        height: readout.implicitHeight + 2 * scope.margin
+        // sized for the longest readout, so it keeps its size when dark
+        width: sizer.implicitWidth + 2 * scope.margin
+        height: sizer.implicitHeight + 2 * scope.margin
         radius: 2
         color: Theme.scopeScreen
         border.color: Theme.wireOutline     // where the glass meets the plastic
@@ -176,6 +179,13 @@ Rectangle
                 ctx.fillStyle = sheen
                 ctx.fillRect(0, 0, width, height)
             }
+        }
+
+        SegmentDisplay
+        {
+            id: sizer
+            visible: false
+            text: "FROM = " + "8".repeat(scope.valueColumns) + "\n\n\n"     // 4 lines, the widest one
         }
 
         SegmentDisplay

@@ -166,7 +166,8 @@ public:
 
     /**
      * @brief Canvas kind of a non-BuiltinGate part, lower case.
-     * @return @c "dff", @c "adder", @c "clock", ... for flip-flops, latches, clocks and complex components;
+     * @return @c "dff", @c "adder", @c "clock", @c "display", ... for flip-flops, latches, clocks, complex
+     *         components and the 8-segment display;
      *         an empty string for BuiltinGates, INPUT, OUTPUT and CUSTOM.
      */
     static std::string component_kind(const QString & kind);

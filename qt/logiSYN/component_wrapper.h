@@ -30,6 +30,7 @@
  * | @c shifter          | D0..Dn-1, S0..Sk-1                       | Y0..Yn-1             | Shifter.h   |
  * | @c register         | D0..Dn-1, CLK, EN, RESET, OE             | Q0..Qn-1             | Register.h  |
  * | @c clock            | (none)                                   | CLK                  | Clock.h     |
+ * | @c display          | A, B, C, D, E, F, G, DP                  | (none)               | SegmentDisplay.h |
  */
 struct ComponentWrapper
 {

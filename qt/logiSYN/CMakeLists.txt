@@ -91,6 +91,7 @@ qt_add_qml_module(logisyn_sandbox
         HoverCard.qml       # hover info window (complex parts)
         Oscilloscope.qml    # wire inspector (hover a wire)
         SegmentDisplay.qml  # drawable: segment-display text (the oscilloscope's screen)
+        DigitSymbol.qml     # drawable: the 8-segment display part (DISPLAY)
         geometry.js         # wire routing maths
         surfaces.js         # repeating steel / plastic textures for canvases
         parts.js            # part catalog (pins, defaults)

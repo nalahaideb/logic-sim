@@ -439,13 +439,14 @@ std::vector< ComponentWrapper > SandboxWindow::wrap_components(const QVariant & 
 
         ComponentWrapper s;
         s.kind = kind;
-        //a clock has no inputs: only a pin whose net didn't resolve makes the part unusable
+        //a clock has no inputs and a display no outputs: only a pin whose net didn't resolve makes the part unusable
         const QStringList in_names = m["inputs"].toStringList(), out_names = m["outputs"].toStringList();
         s.inputs = resolve_nets(in_names);
         s.outputs = resolve_nets(out_names);
         CustomLibrary::read_params(unwrap(m["params"]).toMap(), s);
         if (s.inputs.size() != static_cast< std::size_t >(in_names.size())
-                || s.outputs.size() != static_cast< std::size_t >(out_names.size()) || s.outputs.empty())
+                || s.outputs.size() != static_cast< std::size_t >(out_names.size())
+                || (s.outputs.empty() && kind != "display"))
         {
             qWarning() << "[SandboxWindow::wrap_components]: skipping" << m["type"].toString()
                        << "with unresolved pins";

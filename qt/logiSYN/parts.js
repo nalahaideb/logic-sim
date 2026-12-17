@@ -168,6 +168,10 @@ function partSpec(kind, params, library)
         outs = ["Q", "Q̅"]
         title = "LATCH"
         break
+    case "DISPLAY":     // one 8-bit pin, least significant first: bit 0 = A ... bit 6 = G, bit 7 = DP
+                        // (the core's pin order, SegmentDisplay.h); no outputs
+        return { ins: ["SEG"], outs: [], inWidths: [8], outWidths: [], title: "", box: false,
+                 width: 80, height: 110, params: p }
     default:
         return { ins: [], outs: [], inWidths: [], outWidths: [], title: kind, box: true, width: 100, height: 70, params: p }
     }

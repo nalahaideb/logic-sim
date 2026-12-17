@@ -40,7 +40,8 @@ const QStringList & CustomLibrary::reserved_names()
         "and", "nand", "or", "nor", "xor", "xnor", "not", "buf",
         "bufif0", "bufif1", "notif0", "notif1", "pullup", "pulldown",
         "adder", "mux", "shifter", "register", "dff", "tff", "jkff", "srff", "latch",
-        "sll", "srl", "sra", "rol", "ror", "input", "output", "custom", "clock", "module", "splitter", "merger"
+        "sll", "srl", "sra", "rol", "ror", "input", "output", "custom", "clock", "module", "splitter", "merger",
+        "display"
     };
     return r;
 }
@@ -305,7 +306,7 @@ QVariantMap CustomLibrary::library_for_qml() const
 std::string CustomLibrary::component_kind(const QString & kind)
 {
     static const QStringList kinds = { "DFF", "TFF", "JKFF", "SRFF", "LATCH",
-                                       "ADDER", "MUX", "SHIFTER", "REGISTER", "CLOCK" };
+                                       "ADDER", "MUX", "SHIFTER", "REGISTER", "CLOCK", "DISPLAY" };
     return kinds.contains(kind) ? kind.toLower().toStdString() : std::string();
 }
 
