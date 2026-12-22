@@ -148,8 +148,9 @@ Still to decide / build for the API layer:
 
 - **Threading.** `Simulator` is not thread-safe. Run it on one thread and
   post GUI edits to that thread, or guard every call with a mutex.
-- **Multi-bit buses.** Every net is one bit. Buses (and splitters, registers,
-  RAM/ROM, adders as primitives) would be the next big engine feature.
+- **Multi-bit buses.** Every net is one bit by default, up to 32 bits.
+- Buses (and splitters, registers, RAM/ROM, adders as primitives) would be
+- the next big engine feature.
 - **Save/load format** (e.g. JSON): `BuiltinGate::typeFromName()` and the
   fixed per-type pin layouts are there to make this mechanical.
 - **Error reporting across the boundary.** Invalid requests throw
